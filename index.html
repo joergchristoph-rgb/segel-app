@@ -253,7 +253,11 @@ function startGps() {
                  speed: p.coords.speed, heading: p.coords.heading, acc: p.coords.accuracy });
     if (fixes.length > 60) fixes.shift();
     updateGpsLine();
-  }, e => { gpsErr = e.message; updateGpsLine(); }, { enableHighAccuracy: true, maximumAge: 5000 });
+  }, e => {
+    gpsErr = e.code === 1 ? 'Standort nicht erlaubt. Bitte in den Browser-Einstellungen für diese Seite freigeben.'
+           : e.code === 3 ? 'Kein GPS-Empfang (Zeitüberschreitung)' : 'Kein GPS-Empfang';
+    updateGpsLine();
+  }, { enableHighAccuracy: true, maximumAge: 5000 });
 }
 // Fahrt und Kurs: vom GPS, sonst aus den letzten Positionen berechnet
 function motion(fix) {
