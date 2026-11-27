@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b3d5c">
+<title>Segel-Logbuch</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #f3f6f9; --card: #fff; --text: #13212c; --muted: #5d6f7d;
+    --accent: #0b3d5c; --accent2: #1d7fb8; --line: #d9e2ea; --danger: #b3261e; --ok: #2b8a3e;
+  }
+  body.night {
+    --bg: #000; --card: #120000; --text: #ff5a4a; --muted: #b33a2e;
+    --accent: #2a0603; --accent2: #ff5a4a; --line: #3a0c08; --danger: #ff2a1a; --ok: #ff5a4a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); font-size: 17px; padding-bottom: 80px; }
+  header { position: sticky; top: 0; z-index: 1000; background: var(--accent); color: #fff;
+           display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+  body.night header, body.night nav.bottom { color: #ff5a4a; }
+  header .title { flex: 1; min-width: 0; background: transparent; border: 0; color: inherit; text-align: left;
+                  font-size: 19px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 6px 0; }
+  header .title small { display: block; font-size: 12px; font-weight: 400; opacity: .75; }
+  header button.hb { background: transparent; border: 1px solid rgba(255,255,255,.4); color: inherit;
+                     border-radius: 8px; padding: 8px 12px; font-size: 16px; }
+  nav.bottom { position: fixed; bottom: 0; left: 0; right: 0; z-index: 1000; background: var(--accent);
+               display: grid; grid-template-columns: 1fr 1fr; padding-bottom: env(safe-area-inset-bottom, 0); }
+  nav.bottom button { background: transparent; border: 0; color: rgba(255,255,255,.65); font-size: 16px; padding: 12px 0 14px; }
+  body.night nav.bottom button { color: #8a2a20; }
+  nav.bottom button b { display: block; font-size: 24px; }
+  nav.bottom button.on { color: #fff; font-weight: 600; box-shadow: inset 0 3px 0 #7cc4f0; }
+  body.night nav.bottom button.on { color: #ff5a4a; box-shadow: inset 0 3px 0 #ff5a4a; }
+  main { max-width: 900px; margin: 0 auto; padding: 12px; }
+  .seg { display: flex; gap: 6px; margin-bottom: 12px; overflow-x: auto; }
+  .seg button { flex: 1; white-space: nowrap; background: var(--card); color: var(--text); border: 1px solid var(--line);
+                border-radius: 999px; padding: 10px 14px; font-size: 16px; }
+  .seg button.on { background: var(--accent2); color: #fff; border-color: var(--accent2); }
+  body.night .seg button.on { color: #000; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .muted { color: var(--muted); font-size: 15px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn { background: var(--accent2); color: #fff; border: 0; border-radius: 10px; padding: 12px 16px; font-size: 16px; cursor: pointer; }
+  body.night .btn { color: #000; }
+  .btn.sec { background: transparent; color: var(--accent2); border: 1px solid var(--accent2); }
+  .btn.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  .btn.full { width: 100%; }
+  .mark { width: 100%; padding: 22px; font-size: 22px; font-weight: 700; border-radius: 16px; border: 0;
+          background: var(--ok); color: #fff; margin-bottom: 8px; box-shadow: 0 3px 10px rgba(0,0,0,.15); }
+  body.night .mark { background: #5a0d06; color: #ff8a7a; }
+  .mark:active { transform: scale(.98); }
+  .gps { font-size: 14px; color: var(--muted); text-align: center; margin-bottom: 14px; min-height: 20px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 10px 0 4px; }
+  input, textarea, select { width: 100%; padding: 12px; font-size: 17px; border-radius: 10px;
+         border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  textarea { min-height: 80px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .daygrp { font-size: 14px; font-weight: 600; color: var(--muted); margin: 14px 4px 6px; text-transform: uppercase; letter-spacing: .04em; }
+  .entry { display: flex; gap: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line);
+           border-radius: 12px; margin-bottom: 8px; cursor: pointer; }
+  .entry.new { outline: 3px solid var(--ok); }
+  .num { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--accent2); color: #fff;
+         display: grid; place-items: center; font-size: 14px; font-weight: 700; }
+  body.night .num { color: #000; }
+  .entry .t { font-weight: 600; }
+  .entry .d { font-size: 15px; color: var(--muted); }
+  .map { height: 55vh; min-height: 300px; border-radius: 12px; border: 1px solid var(--line); margin-bottom: 12px; }
+  .map.small { height: 45vh; }
+  body.night .map { filter: brightness(.45) sepia(1) hue-rotate(-50deg) saturate(4); }
+  .day { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--card); border: 1px solid var(--line);
+         border-radius: 12px; margin-bottom: 8px; }
+  .day .info { flex: 1; min-width: 0; cursor: pointer; }
+  .day .info b { display: block; }
+  .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+  .day.off { opacity: .5; }
+  .eye { background: transparent; border: 1px solid var(--line); color: var(--text); border-radius: 10px; padding: 10px 12px; font-size: 18px; }
+  .empty { text-align: center; color: var(--muted); padding: 30px 10px; }
+  h2 { font-size: 19px; margin: 4px 0 10px; }
+  .toast { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); background: #222; color: #fff;
+           padding: 12px 18px; border-radius: 10px; z-index: 2000; max-width: 90vw; text-align: center; }
+  .pin { width: 26px; height: 26px; border-radius: 50%; background: #1d7fb8; color: #fff; border: 2px solid #fff;
+         display: grid; place-items: center; font: 700 12px system-ui; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .vx { width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #333; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 15px; margin-bottom: 8px; }
+  .check input { width: auto; }
+  .tripitem { display: flex; align-items: center; gap: 10px; }
+  .tripitem .info { flex: 1; cursor: pointer; }
+  /* Einkauf */
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 10px; }
+  .chip { flex: none; display: flex; align-items: center; gap: 6px; background: var(--card); color: var(--text);
+          border: 2px solid var(--line); border-radius: 999px; padding: 8px 14px; font-size: 16px; }
+  .chip.on { border-color: var(--accent2); background: var(--accent2); color: #fff; }
+  body.night .chip.on { color: #000; }
+  .chip .dot { width: 12px; height: 12px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; margin-bottom: 14px; }
+  .tile { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+          padding: 12px 6px 10px; text-align: center; cursor: pointer; user-select: none; color: var(--text); font: inherit; }
+  .tile:active { transform: scale(.96); }
+  .tile .em { font-size: 32px; line-height: 1.1; }
+  .tile .nm { font-size: 14px; margin-top: 4px; line-height: 1.2; overflow-wrap: anywhere; }
+  .tile .qty { position: absolute; top: 6px; right: 6px; background: var(--accent2); color: #fff; border-radius: 999px;
+               min-width: 24px; height: 24px; font-size: 13px; font-weight: 700; display: grid; place-items: center; padding: 0 6px; }
+  body.night .tile .qty { color: #000; }
+  .tile .who { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; border-radius: 0 0 14px 14px; }
+  .tile .ini { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; border-radius: 50%; color: #fff;
+               font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  .tile.done { opacity: .4; }
+  .tile.done .nm { text-decoration: line-through; }
+  .tile.inlist { border-color: var(--accent2); }
+  .sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 6px 2px 8px; }
+  .sec-h h2 { margin: 0; }
+  .sheet-bg { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 1500; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1600; background: var(--card); color: var(--text);
+           border-radius: 18px 18px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0)); max-width: 640px; margin: 0 auto;
+           box-shadow: 0 -4px 20px rgba(0,0,0,.2); }
+  .stepper { display: flex; align-items: center; justify-content: center; gap: 18px; margin: 10px 0 14px; }
+  .stepper button { width: 54px; height: 54px; border-radius: 50%; border: 1px solid var(--line); background: var(--bg);
+                    color: var(--text); font-size: 28px; }
+  .stepper b { font-size: 30px; min-width: 50px; text-align: center; }
+  .check-row { display: flex; align-items: center; gap: 14px; padding: 14px; background: var(--card); border: 1px solid var(--line);
+               border-radius: 12px; margin-bottom: 8px; font-size: 19px; cursor: pointer; }
+  .check-row .box { width: 30px; height: 30px; border: 2px solid var(--accent2); border-radius: 8px; display: grid; place-items: center; flex: none; }
+  .check-row.done { opacity: .45; text-decoration: line-through; }
+  .check-row.done .box { background: var(--accent2); color: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <button class="hb" id="backBtn" style="display:none">‹</button>
+  <button class="title" id="tripBtn"></button>
+  <button class="hb" id="nightBtn" title="Nachtmodus (rotes Licht)">🌙</button>
+  <button class="hb" id="menuBtn" title="Mehr">⋯</button>
+</header>
+<main id="app"></main>
+<nav class="bottom">
+  <button data-tab="log"><b>⚓</b>Logbuch</button>
+  <button data-tab="prep"><b>🗺</b>Vorbereitung</button>
+</nav>
+<input type="file" id="gpxInput" accept=".gpx,application/gpx+xml,application/xml,text/xml" style="display:none">
+<input type="file" id="backupInput" accept=".json,application/json" style="display:none">
+
+<script>
+const KEY = 'segel-logbuch-v2', OLD_KEY = 'segel-logbuch-v1';
+const COLORS = ['#e8590c', '#1971c2', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#c2255c', '#5c940d', '#495057'];
+const EVENTS = ['', 'Ablegen', 'Anlegen', 'Segel gesetzt', 'Segel geborgen', 'Reffen', 'Wende/Halse', 'Motor an', 'Motor aus',
+                'Ankern', 'Anker auf', 'Wachwechsel', 'Wetter', 'Besonderes'];
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { if (v === '' || v == null) return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+
+let db = load();
+let ui = Object.assign({ tab: 'log', logSub: 'entries', prepSub: 'plan' }, JSON.parse(localStorage.getItem(KEY + '-ui') || '{}'));
+let maps = [];
+let highlightId = null;
+
+// ---------------- Speicher ----------------
+function load() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!d) d = migrateV1() || { trips: [] };
+  if (!d.trips.length) { const t = seedOstsee(); d.trips.push(t); d.activeTripId = t.id; }
+  return d;
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); localStorage.setItem(KEY + '-ui', JSON.stringify(ui)); }
+  catch (e) { toast('Speichern fehlgeschlagen: Speicher voll?'); }
+}
+function migrateV1() {
+  try {
+    const old = JSON.parse(localStorage.getItem(OLD_KEY));
+    if (!old || !old.trips || !old.trips.length) return null;
+    const trips = old.trips.map(t => ({
+      id: t.id, title: `${t.from || '?'} → ${t.to || '?'}`, start: t.date, end: t.date,
+      boat: t.boat, skipper: t.skipper, crew: t.crew, notes: t.notes, track: t.track || [], days: [],
+      entries: (t.entries || []).map(e => ({ id: e.id, ts: Date.parse((t.date || '2000-01-01') + 'T' + (e.time || '00:00')),
+        event: e.event, lat: num(e.lat), lon: num(e.lon), sog: num(e.sog), cog: num(e.cog),
+        windDir: e.windDir, windBft: e.windBft, baro: e.baro, sails: e.sails, note: e.note }))
+    }));
+    return { trips, activeTripId: trips[0].id };
+  } catch (e) { return null; }
+}
+function seedOstsee() {
+  const H = [11.09, 54.372];
+  const P = arr => arr.map(([lon, lat]) => [lat, lon]);
+  const days = [
+    ['2027-05-22', 'Grossenbrode → Hiddensee (Nachtschlag)', 'Nach Übernahme und Einkauf ab ca. 18 Uhr. Durch die Nacht über Mecklenburger Bucht und Kadetrinne.',
+      [H,[11.15,54.37],[11.36,54.375],[11.9,54.47],[12.45,54.53],[12.95,54.62],[13.12,54.655],[13.20,54.625],[13.13,54.59],[13.105,54.585]]],
+    ['2027-05-23', 'Hiddensee – Ruhetag', 'Ausschlafen, abends zum Leuchtturm Dornbusch.', []],
+    ['2027-05-24', 'Kloster → Kap Arkona → Sassnitz', 'Rund um Wittow, an den Kreidefelsen von Jasmund entlang.',
+      [[13.105,54.585],[13.13,54.59],[13.20,54.625],[13.30,54.675],[13.45,54.705],[13.66,54.62],[13.69,54.55],[13.645,54.51]]],
+    ['2027-05-25', 'Sassnitz → Lauterbach', 'Vor Binz und Sellin entlang, um das Mönchgut in den Greifswalder Bodden.',
+      [[13.645,54.51],[13.70,54.47],[13.66,54.40],[13.78,54.345],[13.76,54.265],[13.65,54.26],[13.55,54.30],[13.505,54.335]]],
+    ['2027-05-26', 'Lauterbach → Stralsund', 'Kurzer Schlag durch Bodden und Strelasund.',
+      [[13.505,54.335],[13.43,54.25],[13.25,54.255],[13.15,54.295],[13.10,54.315]]],
+    ['2027-05-27', 'Stralsund → Grossenbrode (Nachtschlag)', 'Bei Tageslicht durch den Gellenstrom, dann Nacht auf See. Brückenöffnung Ziegelgraben prüfen!',
+      [[13.10,54.315],[13.12,54.36],[13.10,54.41],[13.04,54.45],[13.02,54.495],[12.95,54.525],[12.45,54.535],[11.9,54.47],[11.36,54.375],[11.15,54.37],H]],
+    ['2027-05-28', 'Ankunft, Tanken, Rückgabe', 'Reservetag.', []]
+  ];
+  return {
+    id: uid(), title: 'Ostseetörn Mai 2027 (Test)', start: '2027-05-22', end: '2027-05-28',
+    boat: 'Charteryacht Mola', skipper: '', crew: '3 Personen', notes: 'Testdaten: Rügen-Route aus der Törnplanung. Die Linien sind grob und müssen auf der Karte noch genau eingezeichnet werden.',
+    track: [], entries: [],
+    days: days.map(([date, title, notes, pts], i) => ({ id: uid(), date, title, notes, color: COLORS[i % COLORS.length], visible: true, points: P(pts) }))
+  };
+}
+const trip = () => db.trips.find(t => t.id === db.activeTripId) || db.trips[0];
+
+// ---------------- Navigation / Formate ----------------
+function nm(a, b) {
+  const R = 3440.065, r = x => x * Math.PI / 180;
+  const dLat = r(b[0] - a[0]), dLon = r(b[1] - a[1]);
+  const h = Math.sin(dLat/2)**2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function bearing(a, b) {
+  const r = x => x * Math.PI / 180;
+  const y = Math.sin(r(b[1] - a[1])) * Math.cos(r(b[0]));
+  const x = Math.cos(r(a[0])) * Math.sin(r(b[0])) - Math.sin(r(a[0])) * Math.cos(r(b[0])) * Math.cos(r(b[1] - a[1]));
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+const lineNm = pts => pts.reduce((s, p, i) => i ? s + nm(pts[i-1], p) : 0, 0);
+function fmtPos(lat, lon) {
+  if (lat == null || lon == null) return '';
+  const f = (v, p, n) => { const a = Math.abs(v), d = Math.floor(a), m = (a - d) * 60; return `${d}°${m.toFixed(3)}' ${v >= 0 ? p : n}`; };
+  return `${f(lat, 'N', 'S')}  ${f(lon, 'E', 'W')}`;
+}
+const fmtCog = c => c == null ? '' : String(Math.round(c) % 360).padStart(3, '0') + '°';
+const fmtSog = s => s == null ? '' : s.toFixed(1) + ' kn';
+const fmtTime = ts => new Date(ts).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const fmtDay = d => new Date(d).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' });
+const toLocalInput = ts => new Date(ts - new Date(ts).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+function toast(msg, ms = 2600) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), ms);
+}
+
+// ---------------- GPS ----------------
+let fixes = [], watchId = null, gpsErr = '';
+function startGps() {
+  if (watchId != null || !navigator.geolocation) return;
+  watchId = navigator.geolocation.watchPosition(p => {
+    gpsErr = '';
+    fixes.push({ lat: p.coords.latitude, lon: p.coords.longitude, ts: p.timestamp || Date.now(),
+                 speed: p.coords.speed, heading: p.coords.heading, acc: p.coords.accuracy });
+    if (fixes.length > 60) fixes.shift();
+    updateGpsLine();
+  }, e => { gpsErr = e.message; updateGpsLine(); }, { enableHighAccuracy: true, maximumAge: 5000 });
+}
+// Fahrt und Kurs: vom GPS, sonst aus den letzten Positionen berechnet
+function motion(fix) {
+  let sog = fix.speed != null && !isNaN(fix.speed) ? fix.speed * 1.94384 : null;
+  let cog = fix.heading != null && !isNaN(fix.heading) && sog > 0.3 ? fix.heading : null;
+  if (sog == null || cog == null) {
+    const older = [...fixes].reverse().find(f => fix.ts - f.ts >= 15000 && fix.ts - f.ts <= 180000);
+    if (older) {
+      const d = nm([older.lat, older.lon], [fix.lat, fix.lon]), h = (fix.ts - older.ts) / 3600000;
+      if (sog == null) sog = d / h;
+      if (cog == null && d > 0.005) cog = bearing([older.lat, older.lon], [fix.lat, fix.lon]);
+    }
+  }
+  return { sog, cog };
+}
+function updateGpsLine() {
+  const el = $('#gpsLine'); if (!el) return;
+  const f = fixes.at(-1);
+  if (!f) { el.textContent = gpsErr ? 'GPS: ' + gpsErr : 'GPS wird gesucht …'; return; }
+  const m = motion(f);
+  el.textContent = `${fmtPos(f.lat, f.lon)} · ${fmtSog(m.sog) || '– kn'} · ${fmtCog(m.cog) || '–°'}`;
+}
+function currentFix() {
+  return new Promise(resolve => {
+    const f = fixes.at(-1);
+    if (f && Date.now() - f.ts < 15000) return resolve(f);
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(p => {
+      const nf = { lat: p.coords.latitude, lon: p.coords.longitude, ts: p.timestamp || Date.now(), speed: p.coords.speed, heading: p.coords.heading };
+      fixes.push(nf); resolve(nf);
+    }, () => resolve(null), { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+  });
+}
+async function markPoint() {
+  const btn = $('#markBtn'); if (btn) { btn.disabled = true; btn.textContent = 'Position wird bestimmt …'; }
+  const f = await currentFix();
+  const t = trip();
+  const e = { id: uid(), ts: Date.now(), event: '', lat: null, lon: null, sog: null, cog: null };
+  if (f) { const m = motion(f); Object.assign(e, { lat: +f.lat.toFixed(5), lon: +f.lon.toFixed(5),
+           sog: m.sog != null ? +m.sog.toFixed(1) : null, cog: m.cog != null ? Math.round(m.cog) : null }); }
+  const last = [...t.entries].sort((a, b) => b.ts - a.ts)[0];
+  if (last) Object.assign(e, { windDir: last.windDir, windBft: last.windBft, sails: last.sails });
+  t.entries.push(e); save();
+  highlightId = e.id;
+  toast(f ? `Punkt ${t.entries.length} gespeichert · ${fmtSog(e.sog) || '– kn'} · ${fmtCog(e.cog) || '–°'}` : 'Punkt ohne Position gespeichert (kein GPS)');
+  render();
+}
+
+// ---------------- Karten ----------------
+function destroyMaps() { maps.forEach(m => m.remove()); maps = []; }
+function newMap(id) {
+  if (typeof L === 'undefined') { $('#' + id).innerHTML = '<div class="empty">Karte nicht verfügbar (kein Internet?)</div>'; return null; }
+  const m = L.map(id, { zoomControl: true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, crossOrigin: true, attribution: '© OpenStreetMap' }).addTo(m);
+  L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png', { maxZoom: 18, crossOrigin: true, attribution: '© OpenSeaMap' }).addTo(m);
+  m.setView([54.5, 11.8], 7);
+  maps.push(m); return m;
+}
+function fit(m, pts) {
+  if (!m || !pts.length) return;
+  if (pts.length === 1) m.setView(pts[0], 12); else m.fitBounds(pts, { padding: [24, 24], maxZoom: 14 });
+}
+function drawDays(m, days, opts = {}) {
+  const pts = [];
+  days.forEach(d => {
+    if (d.points.length < 1) return;
+    L.polyline(d.points, { color: d.color, weight: opts.weight || 4, opacity: opts.opacity || .9, dashArray: opts.dash }).addTo(m)
+      .bindPopup(`<b>${esc(fmtDay(d.date))}</b><br>${esc(d.title)}<br>${lineNm(d.points).toFixed(1)} sm`);
+    if (!opts.noEnds) {
+      L.circleMarker(d.points[0], { radius: 5, color: d.color, fillColor: '#fff', fillOpacity: 1, weight: 3 }).addTo(m);
+      L.circleMarker(d.points.at(-1), { radius: 5, color: d.color, fillColor: d.color, fillOpacity: 1 }).addTo(m);
+    }
+    pts.push(...d.points);
+  });
+  return pts;
+}
+
+// ---------------- Rahmen ----------------
+let backAction = null;
+function render(form) {
+  destroyMaps();
+  const t = trip();
+  $('#tripBtn').innerHTML = `${esc(t.title)}<small>Törn wechseln ▾</small>`;
+  document.querySelectorAll('nav.bottom button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab && !form));
+  backAction = form ? form.back : null;
+  $('#backBtn').style.display = backAction ? '' : 'none';
+  if (form) return form.draw();
+  save();
+  if (ui.tab === 'log') {
+    app.innerHTML = seg([['entries', '📋 Einträge'], ['map', '🗺 Karte']], ui.logSub, 'logSub') + '<div id="view"></div>';
+    ui.logSub === 'map' ? viewLogMap() : viewEntries();
+  } else {
+    if (!['plan', 'shop'].includes(ui.prepSub)) ui.prepSub = 'plan';
+    app.innerHTML = seg([['plan', '🧭 Törnplanung'], ['shop', '🛒 Einkauf']], ui.prepSub, 'prepSub') + '<div id="view"></div>';
+    ({ plan: viewPlan, shop: viewShop })[ui.prepSub]();
+  }
+  app.querySelectorAll('.seg button').forEach(b => b.onclick = () => { ui[b.dataset.key] = b.dataset.v; render(); });
+}
+function seg(items, cur, key) {
+  return `<div class="seg">${items.map(([v, l]) => `<button data-key="${key}" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+}
+const openForm = (draw, back) => render({ draw, back: back || (() => render()) });
+
+// ---------------- Logbuch: Einträge ----------------
+function viewEntries() {
+  startGps();
+  const t = trip();
+  const chrono = [...t.entries].sort((a, b) => a.ts - b.ts);
+  const no = new Map(chrono.map((e, i) => [e.id, i + 1]));
+  const groups = {};
+  [...chrono].reverse().forEach(e => { const k = new Date(e.ts).toDateString(); (groups[k] = groups[k] || []).push(e); });
+  $('#view').innerHTML = `
+    <button class="mark" id="markBtn">📍 Punkt markieren</button>
+    <div class="gps" id="gpsLine"></div>
+    <div class="row" style="margin-bottom:6px"><button class="btn sec" id="manualBtn">+ Eintrag ohne GPS</button></div>
+    ${chrono.length ? Object.entries(groups).map(([k, list]) => `
+      <div class="daygrp">${fmtDay(list[0].ts)}</div>
+      ${list.map(e => `
+        <div class="entry ${e.id === highlightId ? 'new' : ''}" data-id="${e.id}">
+          <div class="num">${no.get(e.id)}</div>
+          <div>
+            <div class="t">${fmtTime(e.ts)}${e.event ? ' · ' + esc(e.event) : ''}</div>
+            <div class="d">${[fmtPos(e.lat, e.lon) || 'keine Position', e.sog != null && 'Fahrt ' + fmtSog(e.sog), e.cog != null && 'Kurs ' + fmtCog(e.cog)].filter(Boolean).join(' · ')}</div>
+            <div class="d">${[(e.windDir || e.windBft) && `Wind ${esc(e.windDir || '')} ${e.windBft ? esc(e.windBft) + ' Bft' : ''}`, e.baro && esc(e.baro) + ' hPa', e.sails && 'Segel: ' + esc(e.sails)].filter(Boolean).join(' · ')}</div>
+            ${e.note ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(e.note)}</div>` : ''}
+          </div>
+        </div>`).join('')}`).join('') : '<div class="empty">Noch keine Einträge in diesem Törn.<br>Tipp auf „Punkt markieren“, um Zeit, Position, Fahrt und Kurs zu speichern.</div>'}
+  `;
+  updateGpsLine();
+  $('#markBtn').onclick = markPoint;
+  $('#manualBtn').onclick = () => entryForm(null);
+  app.querySelectorAll('.entry').forEach(el => el.onclick = () => entryForm(el.dataset.id));
+  highlightId = null;
+}
+
+function entryForm(id) {
+  const t = trip();
+  const e = id ? t.entries.find(x => x.id === id) : { ts: Date.now() };
+  openForm(() => {
+    app.innerHTML = `
+      <div class="card">
+        <h2>${id ? 'Eintrag bearbeiten' : 'Neuer Eintrag'}</h2>
+        <div class="grid2">
+          <div><label>Zeit</label><input type="datetime-local" id="e_ts" value="${toLocalInput(e.ts)}"></div>
+          <div><label>Ereignis</label><select id="e_event">${EVENTS.map(x => `<option ${x === (e.event || '') ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        </div>
+        <div class="grid2">
+          <div><label>Breite (dezimal)</label><input inputmode="decimal" id="e_lat" value="${e.lat ?? ''}"></div>
+          <div><label>Länge (dezimal)</label><input inputmode="decimal" id="e_lon" value="${e.lon ?? ''}"></div>
+        </div>
+        <div class="muted" id="posFmt">${fmtPos(e.lat, e.lon)}</div>
+        <div class="grid2">
+          <div><label>Fahrt (kn)</label><input inputmode="decimal" id="e_sog" value="${e.sog ?? ''}"></div>
+          <div><label>Kurs (°)</label><input inputmode="numeric" id="e_cog" value="${e.cog ?? ''}"></div>
+        </div>
+        <div class="grid2">
+          <div><label>Windrichtung</label><input id="e_windDir" placeholder="z. B. SW" value="${esc(e.windDir)}"></div>
+          <div><label>Windstärke (Bft)</label><input inputmode="numeric" id="e_windBft" value="${esc(e.windBft)}"></div>
+        </div>
+        <div class="grid2">
+          <div><label>Luftdruck (hPa)</label><input inputmode="decimal" id="e_baro" value="${esc(e.baro)}"></div>
+          <div><label>Segel</label><input id="e_sails" placeholder="z. B. Groß 1. Reff, Genua" value="${esc(e.sails)}"></div>
+        </div>
+        <label>Bemerkung</label><textarea id="e_note">${esc(e.note)}</textarea>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" id="saveE">Speichern</button>
+          ${id ? '<button class="btn danger" id="delE">Löschen</button>' : ''}
+        </div>
+      </div>`;
+    const upd = () => $('#posFmt').textContent = fmtPos(num($('#e_lat').value), num($('#e_lon').value));
+    $('#e_lat').oninput = $('#e_lon').oninput = upd;
+    $('#saveE').onclick = () => {
+      const v = k => $('#e_' + k).value.trim();
+      const data = { ts: Date.parse(v('ts')) || e.ts, event: v('event'), lat: num(v('lat')), lon: num(v('lon')),
+                     sog: num(v('sog')), cog: num(v('cog')), windDir: v('windDir'), windBft: v('windBft'),
+                     baro: v('baro'), sails: v('sails'), note: v('note') };
+      if (id) Object.assign(e, data); else t.entries.push({ id: uid(), ...data });
+      save(); render();
+    };
+    if (id) $('#delE').onclick = () => {
+      if (!confirm('Eintrag löschen?')) return;
+      t.entries = t.entries.filter(x => x.id !== id); save(); render();
+    };
+  });
+}
+
+// ---------------- Logbuch: Karte ----------------
+function viewLogMap() {
+  const t = trip();
+  const chrono = [...t.entries].sort((a, b) => a.ts - b.ts);
+  const withPos = chrono.map((e, i) => ({ e, n: i + 1 })).filter(x => x.e.lat != null && x.e.lon != null);
+  $('#view').innerHTML = `
+    <label class="check"><input type="checkbox" id="showPlan" ${ui.logShowPlan ? 'checked' : ''}> Geplante Etappen anzeigen</label>
+    <div class="map" id="logMap"></div>
+    <div class="muted">${withPos.length} von ${chrono.length} Punkten mit Position${t.track?.length ? ' · GPX-Track rot' : ''}</div>`;
+  $('#showPlan').onchange = ev => { ui.logShowPlan = ev.target.checked; render(); };
+  const m = newMap('logMap'); if (!m) return;
+  const all = [];
+  if (ui.logShowPlan) all.push(...drawDays(m, t.days.filter(d => d.visible), { opacity: .45, dash: '6 8', noEnds: true }));
+  if (t.track?.length) { const tr = t.track.map(p => [p[0], p[1]]); L.polyline(tr, { color: '#d6336c', weight: 4 }).addTo(m); all.push(...tr); }
+  if (withPos.length > 1) L.polyline(withPos.map(x => [x.e.lat, x.e.lon]), { color: '#1d7fb8', weight: 3, dashArray: '4 6' }).addTo(m);
+  withPos.forEach(({ e, n }) => {
+    L.marker([e.lat, e.lon], { icon: L.divIcon({ className: '', html: `<div class="pin">${n}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] }) })
+      .bindPopup(`<b>${n}. ${fmtDay(e.ts)} ${fmtTime(e.ts)}</b>${e.event ? '<br>' + esc(e.event) : ''}<br>${fmtPos(e.lat, e.lon)}<br>Fahrt ${fmtSog(e.sog) || '–'} · Kurs ${fmtCog(e.cog) || '–'}${e.note ? '<br>' + esc(e.note) : ''}`)
+      .addTo(m);
+    all.push([e.lat, e.lon]);
+  });
+  fit(m, withPos.length ? withPos.map(x => [x.e.lat, x.e.lon]) : all);
+}
+
+// ---------------- Vorbereitung: Törnplanung ----------------
+function viewPlan() {
+  const t = trip();
+  const days = [...t.days].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const visNm = days.filter(d => d.visible).reduce((s, d) => s + lineNm(d.points), 0);
+  const allNm = days.reduce((s, d) => s + lineNm(d.points), 0);
+  $('#view').innerHTML = `
+    <div class="map small" id="planMap"></div>
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <div class="muted">Eingeblendet: <b>${visNm.toFixed(1)} sm</b> · Gesamt: ${allNm.toFixed(1)} sm</div>
+      <div class="row">
+        <button class="btn sec" id="allOn">Alle ein</button>
+        <button class="btn sec" id="allOff">Alle aus</button>
+      </div>
+    </div>
+    ${days.map(d => `
+      <div class="day ${d.visible ? '' : 'off'}">
+        <span class="dot" style="background:${d.color}"></span>
+        <div class="info" data-id="${d.id}">
+          <b>${esc(d.title) || 'Ohne Titel'}</b>
+          <span class="muted">${fmtDay(d.date)} · ${d.points.length > 1 ? lineNm(d.points).toFixed(1) + ' sm' : 'keine Strecke'}</span>
+        </div>
+        <button class="eye" data-eye="${d.id}" title="Auf der Karte ein-/ausblenden">${d.visible ? '👁' : '🚫'}</button>
+      </div>`).join('') || '<div class="empty">Noch keine Tage geplant.</div>'}
+    <button class="btn full" id="addDay" style="margin-top:6px">+ Tag hinzufügen</button>`;
+  const m = newMap('planMap');
+  if (m) {
+    const vis = days.filter(d => d.visible);
+    fit(m, drawDays(m, vis).length ? vis.flatMap(d => d.points) : days.flatMap(d => d.points));
+  }
+  app.querySelectorAll('[data-eye]').forEach(b => b.onclick = () => { const d = t.days.find(x => x.id === b.dataset.eye); d.visible = !d.visible; render(); });
+  app.querySelectorAll('.day .info').forEach(el => el.onclick = () => dayForm(el.dataset.id));
+  $('#allOn').onclick = () => { t.days.forEach(d => d.visible = true); render(); };
+  $('#allOff').onclick = () => { t.days.forEach(d => d.visible = false); render(); };
+  $('#addDay').onclick = () => {
+    const last = days.at(-1);
+    const date = last ? new Date(Date.parse(last.date) + 86400000).toISOString().slice(0, 10) : (t.start || new Date().toISOString().slice(0, 10));
+    const d = { id: uid(), date, title: '', notes: '', color: COLORS[t.days.length % COLORS.length], visible: true,
+                points: last && last.points.length ? [last.points.at(-1)] : [] };
+    t.days.push(d); save(); dayForm(d.id, true);
+  };
+}
+
+function dayForm(id, isNew) {
+  const t = trip();
+  const d = t.days.find(x => x.id === id);
+  const work = { points: d.points.map(p => [...p]) };
+  openForm(() => {
+    app.innerHTML = `
+      <div class="card">
+        <h2>Tagesetappe</h2>
+        <div class="grid2">
+          <div><label>Datum</label><input type="date" id="d_date" value="${esc(d.date)}"></div>
+          <div><label>Farbe</label><select id="d_color">${COLORS.map(c => `<option value="${c}" ${c === d.color ? 'selected' : ''} style="background:${c};color:#fff">${c}</option>`).join('')}</select></div>
+        </div>
+        <label>Titel</label><input id="d_title" placeholder="z. B. Sassnitz → Lauterbach" value="${esc(d.title)}">
+      </div>
+      <div class="muted" style="margin:0 4px 6px">Tipp auf die Karte, um Wegpunkte zu setzen. Punkte lassen sich verschieben.</div>
+      <div class="map" id="dayMap"></div>
+      <div class="row" style="margin-bottom:12px">
+        <b id="dayNm" style="flex:1"></b>
+        <button class="btn sec" id="undo">↶ Letzten Punkt</button>
+        <button class="btn sec" id="clear">Alle löschen</button>
+      </div>
+      <div class="card">
+        <label>Notizen (Häfen, Brücken, Wetter …)</label><textarea id="d_notes">${esc(d.notes)}</textarea>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" id="saveD">Speichern</button>
+          <button class="btn danger" id="delD">Tag löschen</button>
+        </div>
+      </div>`;
+    const m = newMap('dayMap');
+    let layer = null;
+    const redraw = () => {
+      if (!m) return;
+      if (layer) layer.remove();
+      layer = L.layerGroup().addTo(m);
+      const color = $('#d_color').value;
+      L.polyline(work.points, { color, weight: 4 }).addTo(layer);
+      work.points.forEach((p, i) => {
+        const mk = L.marker(p, { draggable: true, icon: L.divIcon({ className: '', html: '<div class="vx"></div>', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(layer);
+        mk.on('dragend', ev => { const ll = ev.target.getLatLng(); work.points[i] = [+ll.lat.toFixed(5), +ll.lng.toFixed(5)]; redraw(); });
+      });
+      $('#dayNm').textContent = work.points.length > 1 ? lineNm(work.points).toFixed(1) + ' sm · ' + work.points.length + ' Punkte' : 'Noch keine Strecke';
+    };
+    if (m) {
+      drawDays(m, t.days.filter(x => x.id !== id && x.visible), { opacity: .35, noEnds: true });
+      m.on('click', ev => { work.points.push([+ev.latlng.lat.toFixed(5), +ev.latlng.lng.toFixed(5)]); redraw(); });
+      const ctx = work.points.length ? work.points : t.days.flatMap(x => x.points);
+      fit(m, ctx);
+    }
+    redraw();
+    $('#d_color').onchange = redraw;
+    $('#undo').onclick = () => { work.points.pop(); redraw(); };
+    $('#clear').onclick = () => { if (confirm('Alle Wegpunkte dieses Tages löschen?')) { work.points = []; redraw(); } };
+    $('#saveD').onclick = () => {
+      Object.assign(d, { date: $('#d_date').value, color: $('#d_color').value, title: $('#d_title').value.trim(),
+                         notes: $('#d_notes').value.trim(), points: work.points });
+      save(); render();
+    };
+    $('#delD').onclick = () => {
+      if (!confirm('Diesen Tag löschen?')) return;
+      t.days = t.days.filter(x => x.id !== id); save(); render();
+    };
+  }, () => {
+    if (isNew && !d.title && d.points.length <= 1) t.days = t.days.filter(x => x.id !== id);
+    render();
+  });
+}
+
+// ---------------- Vorbereitung: Einkauf ----------------
+const CATALOG = [
+  ['Frühstück', [['Brot','🍞'],['Brötchen','🥐'],['Toast','🍞'],['Butter','🧈'],['Marmelade','🍓'],['Honig','🍯'],['Nutella','🍫'],['Müsli','🥣'],['Eier','🥚'],['Kaffee','☕'],['Tee','🍵']]],
+  ['Getränke', [['Wasser','💧'],['Sprudel','🫧'],['Saft','🧃'],['Cola','🥤'],['Eistee','🧋'],['Bier','🍺'],['Wein','🍷'],['Sekt','🥂']]],
+  ['Obst & Gemüse', [['Äpfel','🍎'],['Bananen','🍌'],['Orangen','🍊'],['Zitronen','🍋'],['Tomaten','🍅'],['Gurke','🥒'],['Paprika','🫑'],['Salat','🥬'],['Karotten','🥕'],['Zwiebeln','🧅'],['Knoblauch','🧄'],['Kartoffeln','🥔']]],
+  ['Milch & Käse', [['Milch','🥛'],['Käse','🧀'],['Joghurt','🥄'],['Sahne','🍶'],['Quark','🥣'],['Frischkäse','🧀']]],
+  ['Fleisch & Fisch', [['Aufschnitt','🥓'],['Schinken','🍖'],['Würstchen','🌭'],['Hackfleisch','🥩'],['Hähnchen','🍗'],['Fisch','🐟'],['Thunfisch','🥫']]],
+  ['Vorrat', [['Nudeln','🍝'],['Reis','🍚'],['Tomatensoße','🥫'],['Dosensuppe','🥫'],['Öl','🫒'],['Salz','🧂'],['Pfeffer','🌶️'],['Zucker','🍬'],['Ketchup','🍅'],['Senf','🌭'],['Gewürze','🌿']]],
+  ['Snacks', [['Chips','🍟'],['Kekse','🍪'],['Schokolade','🍫'],['Nüsse','🥜'],['Gummibärchen','🐻'],['Müsliriegel','🥜']]],
+  ['Haushalt & Boot', [['Klopapier','🧻'],['Küchenrolle','🧻'],['Spülmittel','🧴'],['Schwämme','🧽'],['Müllbeutel','🗑️'],['Sonnencreme','🧴'],['Feuerzeug','🔥'],['Batterien','🔋'],['Eiswürfel','🧊']]]
+];
+const CAT_OF = Object.fromEntries(CATALOG.flatMap(([c, list]) => list.map(([n, em]) => [n, { cat: c, em }])));
+const shop = t => t.shop || (t.shop = { persons: [], items: [] });
+const personOf = (s, id) => s.persons.find(p => p.id === id);
+const initials = name => name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+function viewShop() {
+  const t = trip(), s = shop(t);
+  if (ui.shopCat == null) ui.shopCat = CATALOG[0][0];
+  const f = ui.shopFilter || 'all';
+  if (f !== 'all' && f !== 'none' && !personOf(s, f)) ui.shopFilter = 'all';
+  const filt = ui.shopFilter || 'all';
+  const shown = s.items.filter(i => filt === 'all' || (filt === 'none' ? !i.person : i.person === filt));
+  const count = id => s.items.filter(i => id === 'all' || (id === 'none' ? !i.person : i.person === id)).length;
+  const fp = personOf(s, filt);
+  const catItems = CATALOG.find(c => c[0] === ui.shopCat)[1];
+  const inList = n => s.items.find(i => i.name === n && (fp ? i.person === fp.id : true));
+  $('#view').innerHTML = `
+    <div class="chips">
+      <button class="chip ${filt === 'all' ? 'on' : ''}" data-f="all">Alle (${count('all')})</button>
+      ${s.persons.map(p => `<button class="chip ${filt === p.id ? 'on' : ''}" data-f="${p.id}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)} (${count(p.id)})</button>`).join('')}
+      ${s.persons.length ? `<button class="chip ${filt === 'none' ? 'on' : ''}" data-f="none">Ohne Person (${count('none')})</button>` : ''}
+      <button class="chip" id="addPerson">+ Person</button>
+    </div>
+    ${fp ? `<p class="muted" style="margin:0 2px 10px">Alles, was du jetzt unten antippst, landet bei <b>${esc(fp.name)}</b>.
+       <a href="#" id="editPerson">Umbenennen/Entfernen</a></p>` : ''}
+    <div class="sec-h">
+      <h2>🛒 ${fp ? 'Liste von ' + esc(fp.name) : filt === 'none' ? 'Ohne Person' : 'Einkaufsliste'}</h2>
+      <span class="muted">${shown.filter(i => i.done).length}/${shown.length} erledigt</span>
+    </div>
+    ${shown.length ? `<div class="tiles">${shown.map(i => { const p = personOf(s, i.person); return `
+      <button class="tile ${i.done ? 'done' : ''}" data-item="${i.id}">
+        ${p ? `<span class="ini" style="background:${p.color}">${esc(initials(p.name))}</span><span class="who" style="background:${p.color}"></span>` : ''}
+        ${i.qty > 1 ? `<span class="qty">${i.qty}</span>` : ''}
+        <div class="em">${i.em || '🛒'}</div><div class="nm">${esc(i.name)}</div>
+      </button>`; }).join('')}</div>` : `<div class="empty" style="padding:16px">Noch nichts auf der Liste. Tipp unten auf Produkte.</div>`}
+    <div class="row" style="margin-bottom:18px">
+      <button class="btn" id="sendBtn">📤 ${fp ? 'An ' + esc(fp.name) + ' senden' : 'Liste versenden'}</button>
+      ${s.items.some(i => i.done) ? '<button class="btn sec" id="clearDone">Erledigte entfernen</button>' : ''}
+    </div>
+    <div class="sec-h"><h2>➕ Produkte</h2></div>
+    <div class="chips">${CATALOG.map(([c]) => `<button class="chip ${c === ui.shopCat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+    <div class="tiles">${catItems.map(([n, em]) => { const it = inList(n); return `
+      <button class="tile ${it ? 'inlist' : ''}" data-add="${esc(n)}">
+        ${it ? `<span class="qty">${it.qty}</span>` : ''}<div class="em">${em}</div><div class="nm">${esc(n)}</div>
+      </button>`; }).join('')}</div>
+    <div class="row">
+      <input id="customName" placeholder="Anderes Produkt …" style="flex:1">
+      <button class="btn" id="customAdd">Hinzufügen</button>
+    </div>`;
+  app.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { ui.shopFilter = b.dataset.f; render(); });
+  app.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ui.shopCat = b.dataset.cat; render(); });
+  app.querySelectorAll('[data-add]').forEach(b => b.onclick = () => addProduct(b.dataset.add));
+  app.querySelectorAll('[data-item]').forEach(b => b.onclick = () => itemSheet(b.dataset.item));
+  $('#addPerson').onclick = () => {
+    const name = prompt('Name der Person:'); if (!name || !name.trim()) return;
+    const p = { id: uid(), name: name.trim(), color: COLORS[s.persons.length % COLORS.length] };
+    s.persons.push(p); ui.shopFilter = p.id; save(); render();
+  };
+  if ($('#editPerson')) $('#editPerson').onclick = ev => { ev.preventDefault(); personSheet(fp.id); };
+  $('#sendBtn').onclick = () => fp ? shareList(fp.id) : sendScreen();
+  if ($('#clearDone')) $('#clearDone').onclick = () => { s.items = s.items.filter(i => !i.done); save(); render(); };
+  const ca = () => { const v = $('#customName').value.trim(); if (v) addProduct(v); };
+  $('#customAdd').onclick = ca;
+  $('#customName').onkeydown = ev => { if (ev.key === 'Enter') ca(); };
+}
+function addProduct(name) {
+  const s = shop(trip()), f = ui.shopFilter;
+  const person = personOf(s, f) ? f : null;
+  const it = s.items.find(i => i.name.toLowerCase() === name.toLowerCase() && (person ? i.person === person : (f === 'none' ? !i.person : true)));
+  if (it) { it.qty++; it.done = false; }
+  else s.items.push({ id: uid(), name, em: CAT_OF[name]?.em || '🛒', cat: CAT_OF[name]?.cat || 'Sonstiges', qty: 1, person, done: false });
+  save(); render();
+  window.scrollTo({ top: window.scrollY });
+}
+function closeSheet() { document.querySelectorAll('.sheet, .sheet-bg').forEach(e => e.remove()); }
+function openSheet(html) {
+  closeSheet();
+  const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.onclick = closeSheet;
+  const sh = document.createElement('div'); sh.className = 'sheet'; sh.innerHTML = html;
+  document.body.append(bg, sh); return sh;
+}
+function itemSheet(id) {
+  const s = shop(trip()), i = s.items.find(x => x.id === id);
+  const sh = openSheet(`
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">${i.em} ${esc(i.name)}</h2><button class="eye" id="shX">✕</button></div>
+    <div class="stepper"><button id="minus">−</button><b id="q">${i.qty}</b><button id="plus">+</button></div>
+    <label>Wer kauft das?</label>
+    <div class="chips" style="flex-wrap:wrap">
+      <button class="chip ${!i.person ? 'on' : ''}" data-p="">Niemand</button>
+      ${s.persons.map(p => `<button class="chip ${i.person === p.id ? 'on' : ''}" data-p="${p.id}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</button>`).join('')}
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="doneBtn" style="flex:1">${i.done ? '↺ Wieder offen' : '✓ Erledigt'}</button>
+      <button class="btn danger" id="delBtn">Entfernen</button>
+    </div>`);
+  const upd = () => { save(); render(); };
+  sh.querySelector('#shX').onclick = closeSheet;
+  sh.querySelector('#minus').onclick = () => { if (i.qty > 1) { i.qty--; sh.querySelector('#q').textContent = i.qty; upd(); } };
+  sh.querySelector('#plus').onclick = () => { i.qty++; sh.querySelector('#q').textContent = i.qty; upd(); };
+  sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { i.person = b.dataset.p || null; upd(); closeSheet(); });
+  sh.querySelector('#doneBtn').onclick = () => { i.done = !i.done; upd(); closeSheet(); };
+  sh.querySelector('#delBtn').onclick = () => { s.items = s.items.filter(x => x.id !== id); upd(); closeSheet(); };
+}
+function personSheet(pid) {
+  const s = shop(trip()), p = personOf(s, pid);
+  const sh = openSheet(`
+    <h2>Person bearbeiten</h2>
+    <label>Name</label><input id="pName" value="${esc(p.name)}">
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="pSave">Speichern</button>
+      <button class="btn danger" id="pDel">Person entfernen</button>
+    </div>
+    <p class="muted">Beim Entfernen bleiben die Produkte auf der Liste, aber ohne Person.</p>`);
+  sh.querySelector('#pSave').onclick = () => { p.name = sh.querySelector('#pName').value.trim() || p.name; save(); closeSheet(); render(); };
+  sh.querySelector('#pDel').onclick = () => {
+    s.items.forEach(i => { if (i.person === pid) i.person = null; });
+    s.persons = s.persons.filter(x => x.id !== pid); ui.shopFilter = 'all'; save(); closeSheet(); render();
+  };
+}
+function listText(pid) {
+  const t = trip(), s = shop(t), p = personOf(s, pid);
+  const items = s.items.filter(i => !i.done && (pid === 'all' || (pid === 'none' ? !i.person : i.person === pid)));
+  const byCat = {};
+  items.forEach(i => (byCat[i.cat] = byCat[i.cat] || []).push(i));
+  const order = [...CATALOG.map(c => c[0]), 'Sonstiges'];
+  let txt = `🛒 Einkauf ${t.title}${p ? ' – für ' + p.name : ''}\n`;
+  order.filter(c => byCat[c]).forEach(c => {
+    txt += `\n${c}:\n` + byCat[c].map(i => `▢ ${i.qty > 1 ? i.qty + '× ' : ''}${i.name}${pid === 'all' && personOf(s, i.person) ? ' (' + personOf(s, i.person).name + ')' : ''}`).join('\n') + '\n';
+  });
+  if (location.protocol === 'https:' && items.length) {
+    const payload = { t: t.title, p: p ? p.name : '', i: items.map(i => [i.name, i.qty, i.em]) };
+    const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+    txt += `\nZum Abhaken: ${location.origin}${location.pathname}#liste=${encodeURIComponent(b64)}`;
+  }
+  return { txt, n: items.length };
+}
+async function shareList(pid) {
+  const { txt, n } = listText(pid);
+  if (!n) return toast('Keine offenen Produkte zum Senden');
+  if (navigator.share) { try { await navigator.share({ text: txt }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(txt); toast('Liste kopiert, WhatsApp wird geöffnet'); } catch (e) {}
+  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+}
+function sendScreen() {
+  const s = shop(trip());
+  const open = id => s.items.filter(i => !i.done && (id === 'all' ? true : id === 'none' ? !i.person : i.person === id)).length;
+  openForm(() => {
+    app.innerHTML = `
+      <h2>📤 Liste versenden</h2>
+      <p class="muted">Jede Person bekommt nur ihren Teil, zum Beispiel per WhatsApp.</p>
+      ${s.persons.map(p => `
+        <div class="card row">
+          <span class="dot" style="background:${p.color}"></span>
+          <div style="flex:1"><b>${esc(p.name)}</b><br><span class="muted">${open(p.id)} Produkte offen</span></div>
+          <button class="btn" data-send="${p.id}" ${open(p.id) ? '' : 'disabled'}>Senden</button>
+        </div>`).join('')}
+      ${s.persons.length && open('none') ? `<div class="card row"><div style="flex:1"><b>Ohne Person</b><br><span class="muted">${open('none')} Produkte noch niemandem zugeteilt</span></div>
+          <button class="btn sec" data-send="none">Senden</button></div>` : ''}
+      <div class="card row">
+        <div style="flex:1"><b>Ganze Liste</b><br><span class="muted">${open('all')} Produkte, mit Namen</span></div>
+        <button class="btn sec" data-send="all">Senden</button>
+      </div>`;
+    app.querySelectorAll('[data-send]').forEach(b => b.onclick = () => shareList(b.dataset.send));
+  });
+}
+
+// ---------------- Abhak-Ansicht für Empfänger (Link aus WhatsApp) ----------------
+function receiverMode() {
+  const m = location.hash.match(/^#liste=(.+)$/);
+  if (!m) return false;
+  let data;
+  try { data = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1]))))); } catch (e) { return false; }
+  const key = 'liste-' + m[1].slice(-40);
+  let done = JSON.parse(localStorage.getItem(key) || '[]');
+  document.querySelector('nav.bottom').style.display = 'none';
+  ['#backBtn', '#menuBtn'].forEach(s => $(s).style.display = 'none');
+  $('#tripBtn').innerHTML = `🛒 Einkauf${data.p ? ' für ' + esc(data.p) : ''}<small>${esc(data.t)}</small>`;
+  $('#tripBtn').onclick = null;
+  const draw = () => {
+    app.innerHTML = `<p class="muted">${done.length} von ${data.i.length} erledigt</p>` + data.i.map(([n, q, em], k) => `
+      <div class="check-row ${done.includes(k) ? 'done' : ''}" data-k="${k}">
+        <span class="box">${done.includes(k) ? '✓' : ''}</span><span>${em || '🛒'}</span><span>${q > 1 ? q + '× ' : ''}${esc(n)}</span>
+      </div>`).join('');
+    app.querySelectorAll('[data-k]').forEach(r => r.onclick = () => {
+      const k = +r.dataset.k; done = done.includes(k) ? done.filter(x => x !== k) : [...done, k];
+      localStorage.setItem(key, JSON.stringify(done)); draw();
+    });
+  };
+  draw();
+  return true;
+}
+
+// ---------------- Törns ----------------
+function tripPicker() {
+  openForm(() => {
+    app.innerHTML = `
+      <h2>Törns</h2>
+      ${db.trips.map(t => `
+        <div class="card tripitem">
+          <div class="info" data-pick="${t.id}">
+            <b>${t.id === db.activeTripId ? '✓ ' : ''}${esc(t.title)}</b><br>
+            <span class="muted">${t.start ? fmtDay(t.start) : ''}${t.end && t.end !== t.start ? ' – ' + fmtDay(t.end) : ''} · ${t.entries.length} Einträge · ${t.days.length} Tage geplant</span>
+          </div>
+          <button class="eye" data-edit="${t.id}">✎</button>
+        </div>`).join('')}
+      <button class="btn full" id="newTrip">+ Neuer Törn</button>`;
+    app.querySelectorAll('[data-pick]').forEach(el => el.onclick = () => { db.activeTripId = el.dataset.pick; save(); render(); });
+    app.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => tripForm(el.dataset.edit));
+    $('#newTrip').onclick = () => tripForm(null);
+  });
+}
+function tripForm(id) {
+  const t = id ? db.trips.find(x => x.id === id) : { start: new Date().toISOString().slice(0, 10) };
+  openForm(() => {
+    app.innerHTML = `
+      <div class="card">
+        <h2>${id ? 'Törn bearbeiten' : 'Neuer Törn'}</h2>
+        <label>Name</label><input id="t_title" placeholder="z. B. Ostseetörn Mai 2027" value="${esc(t.title)}">
+        <div class="grid2">
+          <div><label>Von</label><input type="date" id="t_start" value="${esc(t.start)}"></div>
+          <div><label>Bis</label><input type="date" id="t_end" value="${esc(t.end)}"></div>
+        </div>
+        <div class="grid2">
+          <div><label>Schiff</label><input id="t_boat" value="${esc(t.boat)}"></div>
+          <div><label>Skipper</label><input id="t_skipper" value="${esc(t.skipper)}"></div>
+        </div>
+        <label>Crew</label><input id="t_crew" value="${esc(t.crew)}">
+        <label>Notizen</label><textarea id="t_notes">${esc(t.notes)}</textarea>
+        <div class="row" style="margin-top:14px">
+          <button class="btn" id="saveT">Speichern</button>
+          ${id && db.trips.length > 1 ? '<button class="btn danger" id="delT">Törn löschen</button>' : ''}
+        </div>
+      </div>`;
+    $('#saveT').onclick = () => {
+      const v = k => $('#t_' + k).value.trim();
+      const data = { title: v('title') || 'Neuer Törn', start: v('start'), end: v('end'), boat: v('boat'), skipper: v('skipper'), crew: v('crew'), notes: v('notes') };
+      if (id) Object.assign(t, data);
+      else { const n = { id: uid(), entries: [], days: [], track: [], ...data }; db.trips.push(n); db.activeTripId = n.id; }
+      save(); render();
+    };
+    if ($('#delT')) $('#delT').onclick = () => {
+      if (!confirm(`Törn „${t.title}“ mit allen Einträgen und Etappen löschen?`)) return;
+      db.trips = db.trips.filter(x => x.id !== id);
+      if (db.activeTripId === id) db.activeTripId = db.trips[0].id;
+      save(); render();
+    };
+  }, tripPicker);
+}
+
+// ---------------- Menü ----------------
+function menu() {
+  openForm(() => {
+    app.innerHTML = `
+      <div class="card">
+        <h2>Daten sichern</h2>
+        <p class="muted">Die Daten liegen nur auf diesem Gerät. Mit der Sicherung überträgst du sie auch zwischen Tablet und Handy.</p>
+        <div class="row">
+          <button class="btn" id="exportBtn">Sicherung exportieren</button>
+          <button class="btn sec" id="importBtn">Sicherung importieren</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>GPX-Track</h2>
+        <p class="muted">Einen Track aus WinGPS in „${esc(trip().title)}“ laden. Er erscheint auf der Logbuch-Karte.</p>
+        <button class="btn sec" id="gpxBtn">GPX importieren</button>
+      </div>
+      <div class="card">
+        <h2>Testdaten</h2>
+        <button class="btn sec" id="seedBtn">Ostseetörn Mai 2027 (Test) neu anlegen</button>
+      </div>`;
+    $('#exportBtn').onclick = () => {
+      const blob = new Blob([JSON.stringify(db)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = 'logbuch-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+    };
+    $('#importBtn').onclick = () => $('#backupInput').click();
+    $('#gpxBtn').onclick = () => $('#gpxInput').click();
+    $('#seedBtn').onclick = () => { const t = seedOstsee(); db.trips.push(t); db.activeTripId = t.id; save(); ui.tab = 'prep'; ui.prepSub = 'plan'; render(); };
+  });
+}
+
+$('#gpxInput').onchange = async ev => {
+  const file = ev.target.files[0]; ev.target.value = '';
+  if (!file) return;
+  const xml = new DOMParser().parseFromString(await file.text(), 'application/xml');
+  let pts = [...xml.getElementsByTagName('trkpt')];
+  if (!pts.length) pts = [...xml.getElementsByTagName('rtept')];
+  let track = pts.map(p => { const tm = p.getElementsByTagName('time')[0];
+    return [+(+p.getAttribute('lat')).toFixed(5), +(+p.getAttribute('lon')).toFixed(5), tm ? Date.parse(tm.textContent) : 0]; })
+    .filter(p => !isNaN(p[0]) && !isNaN(p[1]));
+  if (track.length < 2) return toast('Keine Trackpunkte in der Datei gefunden');
+  const MAX = 3000;
+  if (track.length > MAX) { const st = track.length / MAX; track = Array.from({ length: MAX }, (_, i) => track[Math.floor(i * st)]).concat([track.at(-1)]); }
+  trip().track = track; save();
+  toast('Track importiert: ' + lineNm(track).toFixed(1) + ' sm');
+  ui.tab = 'log'; ui.logSub = 'map'; render();
+};
+$('#backupInput').onchange = async ev => {
+  const file = ev.target.files[0]; ev.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (!Array.isArray(data.trips)) throw new Error();
+    if (!confirm(`Sicherung mit ${data.trips.length} Törns laden? Die Daten auf diesem Gerät werden ersetzt.`)) return;
+    db = data; if (!db.trips.length) db.trips.push(seedOstsee()); if (!trip()) db.activeTripId = db.trips[0].id;
+    save(); render(); toast('Sicherung geladen');
+  } catch (e) { toast('Ungültige Sicherungsdatei'); }
+};
+
+// ---------------- Start ----------------
+document.querySelectorAll('nav.bottom button').forEach(b => b.onclick = () => { ui.tab = b.dataset.tab; render(); });
+$('#backBtn').onclick = () => backAction && backAction();
+$('#tripBtn').onclick = tripPicker;
+$('#menuBtn').onclick = menu;
+if (localStorage.getItem(KEY + '-night') === '1') document.body.classList.add('night');
+$('#nightBtn').onclick = () => {
+  document.body.classList.toggle('night');
+  localStorage.setItem(KEY + '-night', document.body.classList.contains('night') ? '1' : '0');
+};
+if (!receiverMode()) render();
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// Dauerhaften Speicher anfragen, damit Android die Daten nicht aufräumt
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+</script>
+</body>
+</html>
