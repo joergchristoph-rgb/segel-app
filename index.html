@@ -128,6 +128,42 @@
   .check-row .box { width: 30px; height: 30px; border: 2px solid var(--accent2); border-radius: 8px; display: grid; place-items: center; flex: none; }
   .check-row.done { opacity: .45; text-decoration: line-through; }
   .check-row.done .box { background: var(--accent2); color: #fff; }
+  /* Crew, Wachen, Ämtli */
+  .crewrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+  .crewrow:first-of-type { border-top: 0; }
+  .tog { border: 1px solid var(--line); background: var(--bg); color: var(--muted); border-radius: 999px; padding: 8px 12px; font-size: 14px; }
+  .tog.on { background: var(--ok); color: #fff; border-color: var(--ok); }
+  body.night .tog.on { color: #000; }
+  .pchip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 15px; font-weight: 600;
+           border: 1.5px solid var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); color: var(--text); white-space: nowrap; }
+  .pchip.fresh::before { content: '↻'; font-size: 13px; }
+  .slot { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 10px 8px; border-top: 1px solid var(--line); }
+  .slot:first-child { border-top: 0; }
+  .slot .tm { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 112px; }
+  .slot.now { background: color-mix(in srgb, var(--ok) 16%, transparent); border-radius: 10px; }
+  .nowcard { background: var(--ok); color: #fff; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  body.night .nowcard { background: #3a0905; color: #ff8a7a; }
+  .nowcard b { font-size: 21px; }
+  .nowcard .small { font-size: 14px; opacity: .9; }
+  .syscard { display: block; width: 100%; text-align: left; background: var(--card); color: var(--text); border: 2px solid var(--line);
+             border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; font: inherit; }
+  .syscard.on { border-color: var(--accent2); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent2) 25%, transparent); }
+  .syscard b { display: block; margin-bottom: 2px; }
+  .syscard .muted { font-size: 14px; }
+  .warn { background: #fff4e5; color: #8a4b00; border: 1px solid #ffd8a8; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; font-size: 15px; }
+  body.night .warn { background: #200; color: #ff5a4a; border-color: #500; }
+  .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .team { border: 1px dashed var(--line); border-radius: 12px; padding: 10px; min-height: 70px; }
+  .team h3 { margin: 0 0 8px; font-size: 15px; color: var(--muted); }
+  .team .pchip { margin: 0 6px 6px 0; cursor: pointer; }
+  .duty { display: flex; align-items: center; gap: 10px; padding: 10px 6px; border-top: 1px solid var(--line); cursor: pointer; }
+  .duty:first-child { border-top: 0; }
+  .duty .nm { flex: 1; }
+  .duty .ov { font-size: 12px; color: var(--muted); }
+  .tile .tick { position: absolute; top: 6px; right: 8px; color: var(--ok); font-weight: 700; }
+  .tile.off { opacity: .45; }
+  .stat-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .stat-row:first-child { border-top: 0; }
 </style>
 </head>
 <body>
@@ -146,7 +182,7 @@
 <input type="file" id="backupInput" accept=".json,application/json" style="display:none">
 
 <script>
-const APP_VERSION = '1.1 · 27.11.2026';
+const APP_VERSION = '1.2 · 27.11.2026';
 const KEY = 'segel-logbuch-v2', OLD_KEY = 'segel-logbuch-v1';
 const COLORS = ['#e8590c', '#1971c2', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#c2255c', '#5c940d', '#495057'];
 const EVENTS = ['', 'Ablegen', 'Anlegen', 'Segel gesetzt', 'Segel geborgen', 'Reffen', 'Wende/Halse', 'Motor an', 'Motor aus',
@@ -301,6 +337,8 @@ async function markPoint() {
            sog: m.sog != null ? +m.sog.toFixed(1) : null, cog: m.cog != null ? Math.round(m.cog) : null }); }
   const last = [...t.entries].sort((a, b) => b.ts - a.ts)[0];
   if (last) Object.assign(e, { windDir: last.windDir, windBft: last.windBft, sails: last.sails });
+  const cw = currentWatch(t);
+  if (cw) e.watch = cw.people.map(p => p.name).join(' + ');
   t.entries.push(e); save();
   highlightId = e.id;
   toast(f ? `Punkt ${t.entries.length} gespeichert · ${fmtSog(e.sog) || '– kn'} · ${fmtCog(e.cog) || '–°'}` : 'Punkt ohne Position gespeichert (kein GPS)');
@@ -351,9 +389,10 @@ function render(form) {
     app.innerHTML = seg([['entries', '📋 Einträge'], ['map', '🗺 Karte']], ui.logSub, 'logSub') + '<div id="view"></div>';
     ui.logSub === 'map' ? viewLogMap() : viewEntries();
   } else {
-    if (!['plan', 'shop'].includes(ui.prepSub)) ui.prepSub = 'plan';
-    app.innerHTML = seg([['plan', '🧭 Törnplanung'], ['shop', '🛒 Einkauf']], ui.prepSub, 'prepSub') + '<div id="view"></div>';
-    ({ plan: viewPlan, shop: viewShop })[ui.prepSub]();
+    const views = { plan: viewPlan, crew: viewCrew, watch: viewWatch, duty: viewDuties, shop: viewShop };
+    if (!views[ui.prepSub]) ui.prepSub = 'plan';
+    app.innerHTML = seg([['plan', '🧭 Törn'], ['crew', '👥 Crew'], ['watch', '⏱ Wachen'], ['duty', '🧽 Ämtli'], ['shop', '🛒 Einkauf']], ui.prepSub, 'prepSub') + '<div id="view"></div>';
+    views[ui.prepSub]();
   }
   app.querySelectorAll('.seg button').forEach(b => b.onclick = () => { ui[b.dataset.key] = b.dataset.v; render(); });
 }
@@ -373,6 +412,7 @@ function viewEntries() {
   $('#view').innerHTML = `
     <button class="mark" id="markBtn">📍 Punkt markieren</button>
     <div class="gps" id="gpsLine"></div>
+    ${(cw => cw ? `<div class="nowcard" style="padding:10px 14px"><span class="small">⏱ An Deck bis ${fmtTime(cw.to)}:</span> <b style="font-size:17px">${cw.people.map(p => esc(p.name)).join(' + ')}</b></div>` : '')(currentWatch(t))}
     <div class="row" style="margin-bottom:6px"><button class="btn sec" id="manualBtn">+ Eintrag ohne GPS</button></div>
     ${chrono.length ? Object.entries(groups).map(([k, list]) => `
       <div class="daygrp">${fmtDay(list[0].ts)}</div>
@@ -382,7 +422,7 @@ function viewEntries() {
           <div>
             <div class="t">${fmtTime(e.ts)}${e.event ? ' · ' + esc(e.event) : ''}</div>
             <div class="d">${[fmtPos(e.lat, e.lon) || 'keine Position', e.sog != null && 'Fahrt ' + fmtSog(e.sog), e.cog != null && 'Kurs ' + fmtCog(e.cog)].filter(Boolean).join(' · ')}</div>
-            <div class="d">${[(e.windDir || e.windBft) && `Wind ${esc(e.windDir || '')} ${e.windBft ? esc(e.windBft) + ' Bft' : ''}`, e.baro && esc(e.baro) + ' hPa', e.sails && 'Segel: ' + esc(e.sails)].filter(Boolean).join(' · ')}</div>
+            <div class="d">${[(e.windDir || e.windBft) && `Wind ${esc(e.windDir || '')} ${e.windBft ? esc(e.windBft) + ' Bft' : ''}`, e.baro && esc(e.baro) + ' hPa', e.sails && 'Segel: ' + esc(e.sails), e.watch && 'Wache: ' + esc(e.watch)].filter(Boolean).join(' · ')}</div>
             ${e.note ? `<div style="white-space:pre-wrap;margin-top:4px">${esc(e.note)}</div>` : ''}
           </div>
         </div>`).join('')}`).join('') : '<div class="empty">Noch keine Einträge in diesem Törn.<br>Tipp auf „Punkt markieren“, um Zeit, Position, Fahrt und Kurs zu speichern.</div>'}
@@ -591,7 +631,22 @@ const CATALOG = [
   ['Haushalt & Boot', [['Klopapier','🧻'],['Küchenrolle','🧻'],['Spülmittel','🧴'],['Schwämme','🧽'],['Müllbeutel','🗑️'],['Sonnencreme','🧴'],['Feuerzeug','🔥'],['Batterien','🔋'],['Eiswürfel','🧊']]]
 ];
 const CAT_OF = Object.fromEntries(CATALOG.flatMap(([c, list]) => list.map(([n, em]) => [n, { cat: c, em }])));
-const shop = t => t.shop || (t.shop = { persons: [], items: [] });
+// Die Crew gilt für den ganzen Törn (Einkauf, Wachen, Ämtli). Frühere Einkaufs-Personen werden übernommen.
+// (t.crew ist das alte Textfeld „Crew“ im Törn-Formular, die Personenliste heißt t.people)
+const crew = t => {
+  if (!Array.isArray(t.people)) t.people = (t.shop && Array.isArray(t.shop.persons)) ? t.shop.persons : [];
+  return t.people;
+};
+const shop = t => {
+  crew(t);
+  if (!t.shop) t.shop = { items: [] };
+  const d = Object.getOwnPropertyDescriptor(t.shop, 'persons');
+  if (!d || d.enumerable) {
+    delete t.shop.persons;
+    Object.defineProperty(t.shop, 'persons', { get: () => t.people, set: v => { t.people = v; }, configurable: true, enumerable: false });
+  }
+  return t.shop;
+};
 const personOf = (s, id) => s.persons.find(p => p.id === id);
 const initials = name => name.trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
@@ -754,6 +809,375 @@ function sendScreen() {
       </div>`;
     app.querySelectorAll('[data-send]').forEach(b => b.onclick = () => shareList(b.dataset.send));
   });
+}
+
+async function shareText(txt) {
+  if (navigator.share) { try { await navigator.share({ text: txt }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(txt); toast('Kopiert, WhatsApp wird geöffnet'); } catch (e) {}
+  window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
+}
+const pchip = (p, fresh) => `<span class="pchip ${fresh ? 'fresh' : ''}" style="--c:${p.color}">${esc(p.name)}</span>`;
+const isoAdd = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const todayIso = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+// ---------------- Vorbereitung: Crew ----------------
+function viewCrew() {
+  const t = trip(), c = crew(t);
+  $('#view').innerHTML = `
+    <div class="card">
+      <h2>👥 Crew</h2>
+      <p class="muted" style="margin-top:0">Die Crew gilt für Wachplan, Ämtli und Einkauf. Grün = macht mit.</p>
+      ${c.map(p => `
+        <div class="crewrow">
+          <span class="dot" style="background:${p.color}"></span>
+          <b style="flex:1;min-width:120px">${esc(p.name)}${p.skipper ? ' <span class="muted">· Skipper</span>' : ''}</b>
+          <button class="tog ${p.noWatch ? '' : 'on'}" data-w="${p.id}">⏱ Wache</button>
+          <button class="tog ${p.noDuty ? '' : 'on'}" data-d="${p.id}">🧽 Ämtli</button>
+          <button class="eye" data-e="${p.id}" title="Bearbeiten">✎</button>
+        </div>`).join('') || '<div class="empty" style="padding:14px">Noch niemand eingetragen.</div>'}
+      <div class="row" style="margin-top:12px">
+        <input id="newName" placeholder="Name" style="flex:1">
+        <button class="btn" id="addP">+ Hinzufügen</button>
+      </div>
+    </div>`;
+  const add = () => {
+    const n = $('#newName').value.trim(); if (!n) return;
+    c.push({ id: uid(), name: n, color: COLORS[c.length % COLORS.length], skipper: c.length === 0 });
+    save(); render(); setTimeout(() => $('#newName') && $('#newName').focus(), 0);
+  };
+  $('#addP').onclick = add;
+  $('#newName').onkeydown = ev => { if (ev.key === 'Enter') add(); };
+  app.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const p = c.find(x => x.id === b.dataset.w); p.noWatch = !p.noWatch; save(); render(); });
+  app.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const p = c.find(x => x.id === b.dataset.d); p.noDuty = !p.noDuty; save(); render(); });
+  app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => crewSheet(b.dataset.e));
+}
+function crewSheet(pid) {
+  const t = trip(), c = crew(t), p = c.find(x => x.id === pid);
+  const sh = openSheet(`
+    <h2>Person bearbeiten</h2>
+    <label>Name</label><input id="pName" value="${esc(p.name)}">
+    <label class="check" style="margin-top:12px"><input type="checkbox" id="pSkip" ${p.skipper ? 'checked' : ''}> Skipper</label>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="pSave">Speichern</button>
+      <button class="btn danger" id="pDel">Aus der Crew entfernen</button>
+    </div>`);
+  sh.querySelector('#pSave').onclick = () => { p.name = sh.querySelector('#pName').value.trim() || p.name; p.skipper = sh.querySelector('#pSkip').checked; save(); closeSheet(); render(); };
+  sh.querySelector('#pDel').onclick = () => {
+    if (!confirm(`${p.name} aus der Crew entfernen?`)) return;
+    shop(t).items.forEach(i => { if (i.person === pid) i.person = null; });
+    t.people = c.filter(x => x.id !== pid); save(); closeSheet(); render();
+  };
+}
+
+// ---------------- Vorbereitung: Wachplan ----------------
+const WATCH_SYSTEMS = {
+  rotation:   { name: 'Rotierend · Einzel- oder versetzte Wache', mode: 'rotate',
+                desc: 'Alle sind der Reihe nach dran. Mit 2 an Deck: versetzte Wache, alle paar Stunden kommt eine ausgeruhte Person dazu, die andere bleibt noch. Ideal für 3–5 Personen.' },
+  klassisch:  { name: '4 an / 4 frei mit Hundewachen', mode: 'teams', teams: 2, slots: [0, 4, 8, 12, 16, 18, 20],
+                desc: 'Zwei feste Wachen wechseln sich ab. 16–20 Uhr ist in zwei kurze Hundewachen geteilt, deshalb wechseln die Zeiten jeden Tag. Niemand hat immer die schwere Nachtwache.' },
+  schwedisch: { name: 'Schwedisches System (4-4-5-6-5)', mode: 'teams', teams: 2, slots: [0, 4, 8, 13, 19],
+                desc: 'Kurze Wachen in der Nacht (4 h), längere am Tag (5–6 h). Fünf Wachen pro Tag, deshalb rotieren die Zeiten täglich.' },
+  drei:       { name: '3 an / 3 frei', mode: 'teams', teams: 2, slots: [0, 3, 6, 9, 12, 15, 18, 21],
+                desc: 'Kürzere Wachen, gut bei Kälte, Nässe oder viel Arbeit. Jeden Tag dieselben Zeiten.' },
+  dreiwachen: { name: '3 Wachen · 4 an / 8 frei', mode: 'teams', teams: 3, slots: [0, 4, 8, 12, 16, 20],
+                desc: 'Für größere Crews: 3 Gruppen, nach jeder Wache 8 Stunden frei. Mit 2 an Deck ab 6 Personen.' },
+  eigen:      { name: 'Eigenes System', mode: 'custom', desc: 'Wachzeiten und Art selbst festlegen.' }
+};
+function watchState(t) {
+  if (!t.watch) {
+    const ost = /^Ostseetörn Mai 2027/.test(t.title || '');
+    const s = t.start || todayIso();
+    t.watch = { sys: 'rotation', onDeck: 1, block: 2, teamsOf: {}, custom: { mode: 'teams', teams: 2, block: 2, slots: [0, 4, 8, 12, 16, 20] },
+      periods: ost ? [{ from: '2027-05-22T18:00', to: '2027-05-23T14:00' }, { from: '2027-05-27T10:00', to: '2027-05-28T08:00' }]
+                   : [{ from: s + 'T18:00', to: isoAdd(s, 1) + 'T12:00' }] };
+  }
+  return t.watch;
+}
+function watchCfg(t) {
+  const w = watchState(t), s = WATCH_SYSTEMS[w.sys] || WATCH_SYSTEMS.rotation;
+  if (w.sys === 'eigen') {
+    const c = w.custom;
+    const slots = [...new Set((c.slots || []).map(Number))].sort((a, b) => a - b);
+    return c.mode === 'rotate' ? { mode: 'rotate', block: +c.block || 2 } : { mode: 'teams', teams: +c.teams || 2, slots: slots.length ? slots : [0] };
+  }
+  return s.mode === 'rotate' ? { mode: 'rotate', block: +w.block || 2 } : { mode: 'teams', teams: s.teams, slots: s.slots };
+}
+const watchers = t => crew(t).filter(p => !p.noWatch);
+function teamOf(t, p, n) { const v = watchState(t).teamsOf[p.id]; return (v != null ? v : watchers(t).indexOf(p)) % n; }
+function watchPlan(t) {
+  const w = watchState(t), cfg = watchCfg(t), P = watchers(t);
+  if (!P.length) return [];
+  const out = []; let k = 0;
+  const periods = w.periods.map(p => ({ a: Date.parse(p.from), b: Date.parse(p.to) })).filter(p => p.a < p.b).sort((x, y) => x.a - y.a);
+  for (const { a, b } of periods) {
+    const bounds = new Set([a, b]);
+    const hours = cfg.mode === 'rotate' ? Array.from({ length: Math.ceil(24 / cfg.block) }, (_, i) => i * cfg.block) : cfg.slots;
+    const d = new Date(a); d.setHours(0, 0, 0, 0);
+    for (; d.getTime() < b; d.setDate(d.getDate() + 1)) {
+      hours.forEach(h => { const x = new Date(d); x.setMinutes(Math.round(h * 60)); const ms = x.getTime(); if (ms > a && ms < b) bounds.add(ms); });
+    }
+    const arr = [...bounds].sort((x, y) => x - y);
+    for (let i = 0; i < arr.length - 1; i++) {
+      let people, team = null, fresh = [];
+      if (cfg.mode === 'teams') { team = k % cfg.teams; people = P.filter(p => teamOf(t, p, cfg.teams) === team); }
+      else if (w.onDeck === 2 && P.length >= 2) {
+        const x = P[k % P.length], y = P[(k + 1) % P.length];
+        people = [x, y]; fresh = i === 0 ? [] : [y.id];
+      } else people = [P[k % P.length]];
+      out.push({ from: arr[i], to: arr[i + 1], people, team, fresh });
+      k++;
+    }
+  }
+  return out;
+}
+const currentWatch = t => { const n = Date.now(); return watchPlan(t).find(s => n >= s.from && n < s.to); };
+function watchWarn(t) {
+  const w = watchState(t), cfg = watchCfg(t), P = watchers(t), n = P.length;
+  if (!n) return 'Noch niemand für die Wache eingetragen. Unter 👥 Crew die Personen anlegen.';
+  if (cfg.mode === 'teams') {
+    const need = cfg.teams * w.onDeck;
+    if (n < need) return `Für ${cfg.teams} Wachen mit je ${w.onDeck} an Deck braucht ihr ${need} Personen, ihr seid ${n}. Tipp: „Rotierend“ wählen.`;
+    const sizes = [...Array(cfg.teams)].map((_, i) => P.filter(p => teamOf(t, p, cfg.teams) === i).length);
+    if (sizes.some(s => s < w.onDeck)) return `Eine Wache hat weniger als ${w.onDeck} Person${w.onDeck > 1 ? 'en' : ''}. Unten die Personen neu verteilen.`;
+  } else if (w.onDeck === 2 && n < 3) return n === 2 ? 'Mit 2 Personen und 2 an Deck hat niemand frei. Besser 1 an Deck.' : 'Für 2 an Deck braucht ihr mindestens 2 Personen.';
+  return '';
+}
+const hrs = ms => { const h = ms / 3600000; return (Math.round(h * 10) / 10).toString().replace('.', ',') + ' h'; };
+function nightHours(a, b) { let n = 0; for (let x = a; x < b; x += 900000) { const h = new Date(x).getHours(); if (h >= 22 || h < 6) n += .25; } return n; }
+
+function viewWatch() {
+  const t = trip(), w = watchState(t), cfg = watchCfg(t), P = watchers(t);
+  const sub = ui.watchSub || 'plan';
+  let html = seg([['plan', '📋 Plan'], ['setup', '⚙️ Einrichten']], sub, 'watchSub');
+  const warn = watchWarn(t);
+  if (sub === 'plan') {
+    const plan = watchPlan(t), now = Date.now();
+    const ci = plan.findIndex(s => now >= s.from && now < s.to);
+    if (ci >= 0) {
+      const c = plan[ci], nx = plan[ci + 1];
+      html += `<div class="nowcard"><div class="small">⏱ Jetzt an Deck · bis ${fmtTime(c.to)}</div>
+        <b>${c.people.map(p => esc(p.name)).join(' + ')}</b>
+        ${nx && nx.from === c.to ? `<div class="small">Danach: ${nx.people.map(p => esc(p.name)).join(' + ')}</div>` : ''}</div>`;
+    }
+    html += `<div class="muted" style="margin:0 4px 8px">${esc((WATCH_SYSTEMS[w.sys] || {}).name || '')} · ${w.onDeck} an Deck</div>`;
+    if (warn) html += `<div class="warn">⚠️ ${warn}</div>`;
+    if (!plan.length) html += `<div class="empty">Noch kein Plan. Unter „⚙️ Einrichten“ Crew, System und Zeiten festlegen.</div>`;
+    const groups = {};
+    plan.forEach(s => { const k = new Date(s.from).toDateString(); (groups[k] = groups[k] || []).push(s); });
+    html += Object.values(groups).map(list => `
+      <div class="daygrp">${fmtDay(list[0].from)}</div>
+      <div class="card" style="padding:4px 8px">${list.map(s => `
+        <div class="slot ${now >= s.from && now < s.to ? 'now' : ''}">
+          <span class="tm">${fmtTime(s.from)} – ${fmtTime(s.to)}</span>
+          <span class="muted" style="min-width:44px">${hrs(s.to - s.from)}</span>
+          <span class="row" style="gap:6px;flex:1">${s.people.map(p => pchip(p, s.fresh.includes(p.id))).join('')}</span>
+          ${s.team != null ? `<span class="muted">Wache ${'ABC'[s.team]}</span>` : ''}
+        </div>`).join('')}</div>`).join('');
+    if (plan.length) {
+      const st = new Map(P.map(p => [p.id, { p, h: 0, n: 0 }]));
+      plan.forEach(s => s.people.forEach(p => { const x = st.get(p.id); if (x) { x.h += (s.to - s.from) / 3600000; x.n += nightHours(s.from, s.to); } }));
+      html += `<div class="card" style="margin-top:12px"><h2>Wer wacht wie viel?</h2>
+        ${[...st.values()].map(x => `<div class="stat-row">${pchip(x.p)}<span>${hrs(x.h * 3600000)} gesamt · ${hrs(x.n * 3600000)} nachts</span></div>`).join('')}
+        ${w.onDeck === 2 && cfg.mode === 'rotate' ? '<p class="muted" style="margin-bottom:0">↻ = kommt neu an Deck</p>' : ''}</div>
+        <button class="btn full" id="sendWatch">📤 Wachplan senden</button>`;
+    }
+    $('#view').innerHTML = html;
+    if ($('#sendWatch')) $('#sendWatch').onclick = () => {
+      let txt = `⏱ Wachplan ${t.title}\n${(WATCH_SYSTEMS[w.sys] || {}).name} · ${w.onDeck} an Deck\n`;
+      Object.values(groups).forEach(list => {
+        txt += `\n${fmtDay(list[0].from)}\n` + list.map(s => `${fmtTime(s.from)}–${fmtTime(s.to)}  ${s.people.map(p => p.name).join(' + ')}`).join('\n') + '\n';
+      });
+      shareText(txt);
+    };
+    return;
+  }
+
+  // ---- Einrichten ----
+  const sysCards = Object.entries(WATCH_SYSTEMS).map(([id, s]) => `
+    <button class="syscard ${w.sys === id ? 'on' : ''}" data-sys="${id}"><b>${w.sys === id ? '✓ ' : ''}${s.name}</b><span class="muted">${s.desc}</span></button>`).join('');
+  const blockChips = (cur, key) => [1, 2, 3, 4].map(h => `<button class="chip ${+cur === h ? 'on' : ''}" data-${key}="${h}">${h} h</button>`).join('');
+  let extra = '';
+  if (w.sys === 'rotation') {
+    extra = `<label>Länge eines Wachblocks</label><div class="chips">${blockChips(w.block, 'blk')}</div>
+      <p class="muted" style="margin:0">${w.onDeck === 2 ? `Jede Person steht 2 Blöcke = ${2 * w.block} h, alle ${w.block} h wechselt eine Person.` : `Jede Person steht ${w.block} h, dann ist die nächste dran.`}</p>`;
+  }
+  if (w.sys === 'eigen') {
+    const c = w.custom;
+    extra = `<label>Art</label>
+      <div class="chips"><button class="chip ${c.mode !== 'rotate' ? 'on' : ''}" data-cm="teams">Feste Wachgruppen</button>
+        <button class="chip ${c.mode === 'rotate' ? 'on' : ''}" data-cm="rotate">Rotierend</button></div>`;
+    if (c.mode === 'rotate') extra += `<label>Länge eines Wachblocks</label><div class="chips">${blockChips(c.block, 'cblk')}</div>`;
+    else {
+      const sl = [...new Set(c.slots.map(Number))].sort((a, b) => a - b);
+      const hm = h => String(Math.floor(h)).padStart(2, '0') + ':' + String(Math.round((h % 1) * 60)).padStart(2, '0');
+      extra += `<label>Anzahl Wachgruppen</label><div class="chips">${[2, 3].map(n => `<button class="chip ${+c.teams === n ? 'on' : ''}" data-ct="${n}">${n} Wachen</button>`).join('')}</div>
+        <label>Wachwechsel um (Uhr)</label>
+        <div class="chips" style="flex-wrap:wrap">${sl.map(h => `<button class="chip" data-rm="${h}">${hm(h)} ✕</button>`).join('')}</div>
+        <div class="row"><input type="time" id="slotIn" value="12:00" style="flex:1"><button class="btn sec" id="slotAdd">+ Wechsel</button></div>
+        <p class="muted">Ergibt: ${sl.map((h, i) => { const e = i + 1 < sl.length ? sl[i + 1] : sl[0] + 24; return `${hm(h)}–${hm(e % 24)} (${(e - h).toString().replace('.', ',')} h)`; }).join(' · ')}</p>`;
+    }
+  }
+  let teamsHtml = '';
+  if (cfg.mode === 'teams' && P.length) {
+    teamsHtml = `<div class="card"><h2>Wer ist in welcher Wache?</h2>
+      <p class="muted" style="margin-top:0">Tipp auf einen Namen, um ihn in die nächste Wache zu schieben.</p>
+      <div class="teams">${[...Array(cfg.teams)].map((_, i) => `<div class="team"><h3>Wache ${'ABC'[i]}</h3>
+        ${P.filter(p => teamOf(t, p, cfg.teams) === i).map(p => `<span class="pchip" data-mv="${p.id}" style="--c:${p.color}">${esc(p.name)}</span>`).join('')}</div>`).join('')}</div></div>`;
+  }
+  html += `
+    ${warn ? `<div class="warn">⚠️ ${warn}</div>` : ''}
+    <div class="card"><h2>Wie viele an Deck?</h2>
+      <div class="chips"><button class="chip ${w.onDeck === 1 ? 'on' : ''}" data-od="1">1 Person</button>
+        <button class="chip ${w.onDeck === 2 ? 'on' : ''}" data-od="2">2 Personen</button></div>
+      <p class="muted" style="margin:0">Mit Wache: ${P.map(p => pchip(p)).join(' ') || '–'} <a href="#" id="toCrew">Crew ändern</a></p>
+    </div>
+    <div class="card"><h2>Wachsystem</h2>${sysCards}${extra}</div>
+    ${teamsHtml}
+    <div class="card"><h2>Wann wird gewacht?</h2>
+      <p class="muted" style="margin-top:0">Zum Beispiel nur bei Nachtschlägen. Außerhalb dieser Zeiten gibt es keine Wache.</p>
+      ${w.periods.map((p, i) => `
+        <div class="grid2" style="align-items:end">
+          <div><label>Von</label><input type="datetime-local" data-pf="${i}" value="${esc(p.from)}"></div>
+          <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Bis</label><input type="datetime-local" data-pt="${i}" value="${esc(p.to)}"></div>
+            <button class="eye" data-pdel="${i}" title="Entfernen">✕</button></div>
+        </div>`).join('')}
+      <div class="row" style="margin-top:12px">
+        <button class="btn sec" id="perAdd">+ Zeitraum</button>
+        <button class="btn sec" id="perAll">Ganzer Törn, rund um die Uhr</button>
+      </div>
+    </div>`;
+  $('#view').innerHTML = html;
+  const upd = () => { save(); render(); };
+  app.querySelectorAll('[data-od]').forEach(b => b.onclick = () => { w.onDeck = +b.dataset.od; upd(); });
+  app.querySelectorAll('[data-sys]').forEach(b => b.onclick = () => { w.sys = b.dataset.sys; upd(); });
+  app.querySelectorAll('[data-blk]').forEach(b => b.onclick = () => { w.block = +b.dataset.blk; upd(); });
+  app.querySelectorAll('[data-cblk]').forEach(b => b.onclick = () => { w.custom.block = +b.dataset.cblk; upd(); });
+  app.querySelectorAll('[data-cm]').forEach(b => b.onclick = () => { w.custom.mode = b.dataset.cm; upd(); });
+  app.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { w.custom.teams = +b.dataset.ct; upd(); });
+  app.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
+    if (w.custom.slots.length <= 1) return toast('Mindestens ein Wachwechsel nötig');
+    w.custom.slots = w.custom.slots.filter(h => +h !== +b.dataset.rm); upd();
+  });
+  if ($('#slotAdd')) $('#slotAdd').onclick = () => {
+    const [h, m] = $('#slotIn').value.split(':').map(Number); if (isNaN(h)) return;
+    w.custom.slots.push(h + (m || 0) / 60); upd();
+  };
+  app.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => {
+    const p = P.find(x => x.id === b.dataset.mv); w.teamsOf[p.id] = (teamOf(t, p, cfg.teams) + 1) % cfg.teams; upd();
+  });
+  app.querySelectorAll('[data-pf]').forEach(inp => inp.onchange = () => { w.periods[+inp.dataset.pf].from = inp.value; upd(); });
+  app.querySelectorAll('[data-pt]').forEach(inp => inp.onchange = () => { w.periods[+inp.dataset.pt].to = inp.value; upd(); });
+  app.querySelectorAll('[data-pdel]').forEach(b => b.onclick = () => { w.periods.splice(+b.dataset.pdel, 1); upd(); });
+  $('#perAdd').onclick = () => {
+    const last = w.periods.at(-1), base = last ? last.to.slice(0, 10) : (t.start || todayIso());
+    w.periods.push({ from: base + 'T18:00', to: isoAdd(base, 1) + 'T08:00' }); upd();
+  };
+  $('#perAll').onclick = () => {
+    const s = t.start || todayIso(), e = t.end && t.end >= s ? t.end : isoAdd(s, 6);
+    w.periods = [{ from: s + 'T00:00', to: isoAdd(e, 1) + 'T00:00' }]; upd();
+  };
+  $('#toCrew').onclick = ev => { ev.preventDefault(); ui.prepSub = 'crew'; render(); };
+}
+
+// ---------------- Vorbereitung: Ämtli ----------------
+const DUTIES = [
+  ['kochen', '🍳', 'Kochen (Smut)'], ['abwasch', '🍽️', 'Abwasch'], ['backschaft', '🧺', 'Backschaft: Tisch decken, abräumen'],
+  ['putzen', '🧽', 'Salon & Pantry putzen'], ['wc', '🚽', 'Toilette & Waschraum'], ['muell', '🗑️', 'Müll'],
+  ['deck', '🧹', 'Deck & Cockpit schrubben'], ['einkauf', '🛒', 'Einkauf & Proviant'], ['navi', '🧭', 'Navigation & Logbuch'],
+  ['wetter', '🌤️', 'Wetterbericht holen'], ['motor', '⚙️', 'Motorcheck (Öl, Kühlwasser, Keilriemen)'], ['tank', '🚰', 'Wasser & Diesel prüfen'],
+  ['leinen', '🪢', 'Leinen & Fender'], ['dinghi', '🛶', 'Dinghi']
+];
+const DUTY_STD = ['kochen', 'abwasch', 'backschaft', 'putzen', 'wc', 'muell'];
+function dutyState(t) { if (!t.duties) t.duties = { on: [...DUTY_STD], custom: [], over: {} }; return t.duties; }
+const allDuties = t => [...DUTIES.map(([id, em, name]) => ({ id, em, name })), ...dutyState(t).custom];
+const activeDuties = t => allDuties(t).filter(d => dutyState(t).on.includes(d.id));
+const dutyCrew = t => crew(t).filter(p => !p.noDuty);
+function tripDays(t) {
+  const s = t.start || todayIso(), e = t.end && t.end >= s ? t.end : isoAdd(s, 6);
+  const out = []; for (let d = s; d <= e && out.length < 60; d = isoAdd(d, 1)) out.push(d); return out;
+}
+function dutyWho(t, date, di, j, dutyId) {
+  const P = dutyCrew(t); if (!P.length) return null;
+  const o = dutyState(t).over[date + '|' + dutyId];
+  return (o && P.find(p => p.id === o)) || P[(di + j) % P.length];
+}
+function viewDuties() {
+  const t = trip(), ds = dutyState(t), P = dutyCrew(t);
+  const sub = ui.dutySub || 'plan';
+  let html = seg([['plan', '📋 Plan'], ['setup', '⚙️ Ämtli wählen']], sub, 'dutySub');
+  if (sub === 'plan') {
+    const act = activeDuties(t), days = tripDays(t), today = todayIso();
+    if (!P.length) html += `<div class="warn">⚠️ Noch niemand für Ämtli eingetragen. Unter 👥 Crew die Personen anlegen.</div>`;
+    else if (!act.length) html += `<div class="warn">⚠️ Keine Ämtli ausgewählt. Unter „⚙️ Ämtli wählen“ festlegen.</div>`;
+    else {
+      const dayCard = (d, di, title) => `
+        <div class="daygrp">${title || fmtDay(d)}</div>
+        <div class="card" style="padding:4px 10px">${act.map((du, j) => { const p = dutyWho(t, d, di, j, du.id); const ov = ds.over[d + '|' + du.id]; return `
+          <div class="duty" data-day="${d}" data-di="${di}" data-du="${du.id}">
+            <span style="font-size:22px">${du.em}</span><span class="nm">${esc(du.name)}</span>
+            ${p ? pchip(p) : ''}${ov ? '<span class="ov">getauscht</span>' : ''}
+          </div>`; }).join('')}</div>`;
+      const ti = days.indexOf(today);
+      if (ti >= 0) html += dayCard(today, ti, '⭐ Heute · ' + fmtDay(today));
+      html += days.map((d, di) => d === today ? '' : dayCard(d, di)).join('');
+      const cnt = new Map(P.map(p => [p.id, 0]));
+      days.forEach((d, di) => act.forEach((du, j) => { const p = dutyWho(t, d, di, j, du.id); cnt.set(p.id, cnt.get(p.id) + 1); }));
+      html += `<div class="card" style="margin-top:12px"><h2>Wer macht wie viel?</h2>
+        ${P.map(p => `<div class="stat-row">${pchip(p)}<span>${cnt.get(p.id)} Ämtli</span></div>`).join('')}
+        <p class="muted" style="margin-bottom:0">Die Ämtli wechseln jeden Tag. Wer kocht, hat nie gleichzeitig Abwasch. Tipp auf ein Ämtli zum Tauschen.</p></div>
+        <button class="btn full" id="sendDuty">📤 Ämtliplan senden</button>`;
+    }
+    $('#view').innerHTML = html;
+    app.querySelectorAll('.duty').forEach(r => r.onclick = () => dutySheet(r.dataset.day, r.dataset.du));
+    if ($('#sendDuty')) $('#sendDuty').onclick = () => {
+      let txt = `🧽 Ämtliplan ${t.title}\n`;
+      days.forEach((d, di) => { txt += `\n${fmtDay(d)}\n` + act.map((du, j) => `${du.em} ${du.name}: ${dutyWho(t, d, di, j, du.id).name}`).join('\n') + '\n'; });
+      shareText(txt);
+    };
+    return;
+  }
+  // ---- Ämtli wählen ----
+  html += `
+    <div class="card"><h2>Welche Ämtli wollt ihr?</h2>
+      <div class="row" style="margin-bottom:12px">
+        <button class="btn sec" id="dAll">Alle</button><button class="btn sec" id="dStd">Standard</button><button class="btn sec" id="dNone">Keine</button>
+      </div>
+      <div class="tiles">${allDuties(t).map(d => { const on = ds.on.includes(d.id); return `
+        <button class="tile ${on ? 'inlist' : 'off'}" data-tg="${d.id}">${on ? '<span class="tick">✓</span>' : ''}
+          <div class="em">${d.em}</div><div class="nm">${esc(d.name)}</div></button>`; }).join('')}</div>
+      <div class="row"><input id="dName" placeholder="Eigenes Ämtli, z. B. Ankerwache" style="flex:1"><button class="btn" id="dAdd">Hinzufügen</button></div>
+      ${ds.custom.length ? `<p class="muted">Eigene Ämtli löschen: ${ds.custom.map(c => `<button class="chip" data-cdel="${c.id}" style="display:inline-flex;margin:4px">${c.em} ${esc(c.name)} ✕</button>`).join('')}</p>` : ''}
+    </div>
+    <div class="card"><h2>Wer macht mit?</h2>
+      <p class="muted" style="margin:0">${P.map(p => pchip(p)).join(' ') || 'Noch niemand'} · <a href="#" id="toCrew">Crew ändern</a></p>
+    </div>`;
+  $('#view').innerHTML = html;
+  const upd = () => { save(); render(); };
+  app.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => {
+    const id = b.dataset.tg; ds.on = ds.on.includes(id) ? ds.on.filter(x => x !== id) : [...ds.on, id]; upd();
+  });
+  $('#dAll').onclick = () => { ds.on = allDuties(t).map(d => d.id); upd(); };
+  $('#dStd').onclick = () => { ds.on = [...DUTY_STD]; upd(); };
+  $('#dNone').onclick = () => { ds.on = []; upd(); };
+  const addD = () => { const n = $('#dName').value.trim(); if (!n) return; const id = 'c' + uid(); ds.custom.push({ id, em: '📌', name: n }); ds.on.push(id); upd(); };
+  $('#dAdd').onclick = addD;
+  $('#dName').onkeydown = ev => { if (ev.key === 'Enter') addD(); };
+  app.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { const id = b.dataset.cdel; ds.custom = ds.custom.filter(c => c.id !== id); ds.on = ds.on.filter(x => x !== id); upd(); });
+  $('#toCrew').onclick = ev => { ev.preventDefault(); ui.prepSub = 'crew'; render(); };
+}
+function dutySheet(date, dutyId) {
+  const t = trip(), ds = dutyState(t), du = allDuties(t).find(d => d.id === dutyId), key = date + '|' + dutyId;
+  const sh = openSheet(`
+    <h2 style="margin-top:0">${du.em} ${esc(du.name)}</h2>
+    <p class="muted">${fmtDay(date)} · Wer übernimmt?</p>
+    <div class="chips" style="flex-wrap:wrap">${dutyCrew(t).map(p => `<button class="chip ${ds.over[key] === p.id ? 'on' : ''}" data-p="${p.id}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</button>`).join('')}</div>
+    <div class="row" style="margin-top:8px">
+      ${ds.over[key] ? '<button class="btn sec" id="auto">Automatisch (zurücksetzen)</button>' : ''}
+      <button class="btn sec" id="shX">Schließen</button>
+    </div>`);
+  sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { ds.over[key] = b.dataset.p; save(); closeSheet(); render(); });
+  if (sh.querySelector('#auto')) sh.querySelector('#auto').onclick = () => { delete ds.over[key]; save(); closeSheet(); render(); };
+  sh.querySelector('#shX').onclick = closeSheet;
 }
 
 // ---------------- Abhak-Ansicht für Empfänger (Link aus WhatsApp) ----------------
