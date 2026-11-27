@@ -146,6 +146,7 @@
 <input type="file" id="backupInput" accept=".json,application/json" style="display:none">
 
 <script>
+const APP_VERSION = '1.1 · 27.11.2026';
 const KEY = 'segel-logbuch-v2', OLD_KEY = 'segel-logbuch-v1';
 const COLORS = ['#e8590c', '#1971c2', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#c2255c', '#5c940d', '#495057'];
 const EVENTS = ['', 'Ablegen', 'Anlegen', 'Segel gesetzt', 'Segel geborgen', 'Reffen', 'Wende/Halse', 'Motor an', 'Motor aus',
@@ -858,7 +859,8 @@ function menu() {
       <div class="card">
         <h2>Testdaten</h2>
         <button class="btn sec" id="seedBtn">Ostseetörn Mai 2027 (Test) neu anlegen</button>
-      </div>`;
+      </div>
+      <p class="muted" style="text-align:center">Segel-Logbuch · Version ${APP_VERSION}</p>`;
     $('#exportBtn').onclick = () => {
       const blob = new Blob([JSON.stringify(db)], { type: 'application/json' });
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
