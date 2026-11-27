@@ -182,6 +182,44 @@
   .tl-axis span { position: absolute; transform: translateX(-50%); }
   .tl-axis span:first-child { transform: none; }
   .tl-axis span:last-child { transform: translateX(-100%); }
+  /* Viele Reiter: auf schmalen Geräten als Raster */
+  @media (max-width: 760px) { .seg.many { display: grid; grid-template-columns: repeat(3, 1fr); overflow: visible; }
+                              .seg.many button { padding: 10px 6px; font-size: 15px; } }
+  /* Packliste */
+  .duty.pk .box { width: 28px; height: 28px; border: 2px solid var(--accent2); border-radius: 7px; display: grid; place-items: center; flex: none; font-weight: 700; }
+  .duty.pk.done .box { background: var(--accent2); color: #fff; }
+  .duty.pk.done .nm { text-decoration: line-through; opacity: .5; }
+  /* Wecker */
+  .alarm-ov { position: fixed; inset: 0; z-index: 3000; background: rgba(0,0,0,.85); display: grid; place-items: center; padding: 20px; }
+  .alarm-box { background: var(--card); color: var(--text); border-radius: 20px; padding: 28px; text-align: center; max-width: 420px; width: 100%;
+               animation: pulse 1s ease-in-out infinite alternate; }
+  .alarm-box h1 { margin: 6px 0; } .alarm-box p { font-size: 20px; }
+  @keyframes pulse { from { box-shadow: 0 0 0 0 rgba(255,80,60,.6); } to { box-shadow: 0 0 0 18px rgba(255,80,60,0); } }
+  /* Drucken */
+  #printArea { display: none; }
+  @media print {
+    body { background: #fff !important; color: #000 !important; padding: 0 !important; font-size: 10.5pt; }
+    body > *:not(#printArea) { display: none !important; }
+    #printArea { display: block; }
+    #printArea * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #printArea h1 { font-size: 20pt; margin: 0 0 2mm; }
+    #printArea h2 { font-size: 13pt; margin: 6mm 0 2mm; }
+    .p-sub { color: #444; margin-bottom: 5mm; }
+    .p-foot { margin-top: 8mm; color: #888; font-size: 8pt; }
+    .p-tab { width: 100%; border-collapse: collapse; margin-bottom: 4mm; page-break-inside: auto; }
+    .p-tab th, .p-tab td { border: 1px solid #999; padding: 1.6mm 2mm; text-align: left; vertical-align: top; }
+    .p-tab th { background: #e9eef2; }
+    .p-tab tr { page-break-inside: avoid; }
+    .p-cols { column-count: 2; column-gap: 10mm; }
+    .p-blk { break-inside: avoid; margin-bottom: 4mm; }
+    .p-check { display: flex; gap: 3mm; align-items: center; padding: 1mm 0; }
+    .p-box { width: 4mm; height: 4mm; border: 1.2px solid #333; display: inline-grid; place-items: center; font-size: 8pt; flex: none; }
+    .p-break { page-break-before: always; }
+    #printArea .card { border: 1px solid #bbb; box-shadow: none; break-inside: avoid; }
+    #printArea .daygrp { color: #333; }
+    #printArea .tl-track { background: #f4f4f4; }
+    #printArea .pchip { color: #000; }
+  }
 </style>
 </head>
 <body>
@@ -200,7 +238,7 @@
 <input type="file" id="backupInput" accept=".json,application/json" style="display:none">
 
 <script>
-const APP_VERSION = '1.3 · 27.11.2026';
+const APP_VERSION = '1.4 · 27.11.2026';
 const KEY = 'segel-logbuch-v2', OLD_KEY = 'segel-logbuch-v1';
 const COLORS = ['#e8590c', '#1971c2', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#c2255c', '#5c940d', '#495057'];
 const EVENTS = ['', 'Ablegen', 'Anlegen', 'Segel gesetzt', 'Segel geborgen', 'Reffen', 'Wende/Halse', 'Motor an', 'Motor aus',
@@ -407,15 +445,15 @@ function render(form) {
     app.innerHTML = seg([['entries', '📋 Einträge'], ['map', '🗺 Karte']], ui.logSub, 'logSub') + '<div id="view"></div>';
     ui.logSub === 'map' ? viewLogMap() : viewEntries();
   } else {
-    const views = { plan: viewPlan, crew: viewCrew, watch: viewWatch, duty: viewDuties, shop: viewShop };
+    const views = { plan: viewPlan, crew: viewCrew, watch: viewWatch, duty: viewDuties, shop: viewShop, pack: viewPack };
     if (!views[ui.prepSub]) ui.prepSub = 'plan';
-    app.innerHTML = seg([['plan', '🧭 Törn'], ['crew', '👥 Crew'], ['watch', '⏱ Wachen'], ['duty', '🧽 Ämtli'], ['shop', '🛒 Einkauf']], ui.prepSub, 'prepSub') + '<div id="view"></div>';
+    app.innerHTML = seg([['plan', '🧭 Törn'], ['crew', '👥 Crew'], ['watch', '⏱ Wachen'], ['duty', '🧽 Ämtli'], ['shop', '🛒 Einkauf'], ['pack', '🎒 Packliste']], ui.prepSub, 'prepSub', 'many') + '<div id="view"></div>';
     views[ui.prepSub]();
   }
   app.querySelectorAll('.seg button').forEach(b => b.onclick = () => { ui[b.dataset.key] = b.dataset.v; render(); });
 }
-function seg(items, cur, key) {
-  return `<div class="seg">${items.map(([v, l]) => `<button data-key="${key}" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+function seg(items, cur, key, cls) {
+  return `<div class="seg ${cls || ''}">${items.map(([v, l]) => `<button data-key="${key}" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</button>`).join('')}</div>`;
 }
 const openForm = (draw, back) => render({ draw, back: back || (() => render()) });
 
@@ -839,52 +877,119 @@ const isoAdd = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 8640000
 const todayIso = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 // ---------------- Vorbereitung: Crew ----------------
+// Felder der Crewliste (wie bei Charter-Crewlisten üblich)
+const CREW_FIELDS = [
+  ['h', 'Person'],
+  ['fullName', 'Vor- und Nachname (wie im Ausweis)'], ['role', 'Funktion', 'select', ['Crew', 'Skipper', 'Co-Skipper']],
+  ['birthDate', 'Geburtsdatum', 'date'], ['birthPlace', 'Geburtsort'], ['nationality', 'Nationalität'],
+  ['h', 'Ausweis'],
+  ['docType', 'Dokument', 'select', ['Reisepass', 'Personalausweis / ID']], ['docNo', 'Ausweis-Nummer'], ['docExpiry', 'Gültig bis', 'date'],
+  ['h', 'Kontakt'],
+  ['phone', 'Telefon (Handy)', 'tel'], ['email', 'E-Mail', 'email'], ['address', 'Adresse', 'area'],
+  ['h', 'Notfall'],
+  ['emName', 'Notfallkontakt (Name, Beziehung)'], ['emPhone', 'Notfall-Telefon', 'tel'],
+  ['medical', 'Allergien, Medikamente, Blutgruppe', 'area'],
+  ['h', 'Segeln'],
+  ['license', 'Segelschein / Funkzeugnis (z. B. SKS, SRC)'], ['swim', 'Schwimmer', 'select', ['', 'Ja', 'Nein']]
+];
+const roleOf = p => p.role || (p.skipper ? 'Skipper' : 'Crew');
+const tel = n => n ? `<a href="tel:${esc(String(n).replace(/[^\d+]/g, ''))}">${esc(n)}</a>` : '';
 function viewCrew() {
   const t = trip(), c = crew(t);
   $('#view').innerHTML = `
     <div class="card">
-      <h2>👥 Crew</h2>
-      <p class="muted" style="margin-top:0">Die Crew gilt für Wachplan, Ämtli und Einkauf. Grün = macht mit.</p>
-      ${c.map(p => `
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">👥 Crew</h2>
+        <button class="btn sec" id="printCrew">🖨️ Crewliste drucken</button></div>
+      <p class="muted">Gilt für Wachplan, Ämtli und Einkauf. Grün = macht mit. ✎ öffnet alle Daten (Ausweis, Adresse, Notfall).</p>
+      ${c.map(p => {
+        const miss = ['fullName', 'birthDate', 'nationality', 'docNo', 'emPhone'].filter(k => !p[k]).length;
+        return `
         <div class="crewrow">
           <span class="dot" style="background:${p.color}"></span>
-          <b style="flex:1;min-width:120px">${esc(p.name)}${p.skipper ? ' <span class="muted">· Skipper</span>' : ''}</b>
+          <div style="flex:1;min-width:150px">
+            <b>${esc(p.name)}</b> <span class="muted">· ${esc(roleOf(p))}</span><br>
+            <span class="muted">${[p.phone && '📞 ' + tel(p.phone), p.emPhone && '🆘 ' + tel(p.emPhone)].filter(Boolean).join(' · ') || ''}
+              ${miss ? `<span style="color:var(--danger)">· ${miss} Angaben fehlen</span>` : '<span style="color:var(--ok)">· vollständig ✓</span>'}</span>
+          </div>
           <button class="tog ${p.noWatch ? '' : 'on'}" data-w="${p.id}">⏱ Wache</button>
           <button class="tog ${p.noDuty ? '' : 'on'}" data-d="${p.id}">🧽 Ämtli</button>
-          <button class="eye" data-e="${p.id}" title="Bearbeiten">✎</button>
-        </div>`).join('') || '<div class="empty" style="padding:14px">Noch niemand eingetragen.</div>'}
+          <button class="eye" data-e="${p.id}" title="Alle Daten bearbeiten">✎</button>
+        </div>`; }).join('') || '<div class="empty" style="padding:14px">Noch niemand eingetragen.</div>'}
       <div class="row" style="margin-top:12px">
-        <input id="newName" placeholder="Name" style="flex:1">
+        <input id="newName" placeholder="Rufname, z. B. Anna" style="flex:1">
         <button class="btn" id="addP">+ Hinzufügen</button>
       </div>
+      <p class="muted" style="margin-bottom:0">🔒 Die Daten bleiben nur auf diesem Gerät (und in deiner Sicherung). Sie werden nirgends hochgeladen.</p>
     </div>`;
   const add = () => {
     const n = $('#newName').value.trim(); if (!n) return;
-    c.push({ id: uid(), name: n, color: COLORS[c.length % COLORS.length], skipper: c.length === 0 });
+    c.push({ id: uid(), name: n, color: COLORS[c.length % COLORS.length], role: c.length === 0 ? 'Skipper' : 'Crew', skipper: c.length === 0 });
     save(); render(); setTimeout(() => $('#newName') && $('#newName').focus(), 0);
   };
   $('#addP').onclick = add;
   $('#newName').onkeydown = ev => { if (ev.key === 'Enter') add(); };
+  $('#printCrew').onclick = () => printCrew(t);
   app.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { const p = c.find(x => x.id === b.dataset.w); p.noWatch = !p.noWatch; save(); render(); });
   app.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const p = c.find(x => x.id === b.dataset.d); p.noDuty = !p.noDuty; save(); render(); });
-  app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => crewSheet(b.dataset.e));
+  app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => crewForm(b.dataset.e));
 }
-function crewSheet(pid) {
+function crewForm(pid) {
   const t = trip(), c = crew(t), p = c.find(x => x.id === pid);
-  const sh = openSheet(`
-    <h2>Person bearbeiten</h2>
-    <label>Name</label><input id="pName" value="${esc(p.name)}">
-    <label class="check" style="margin-top:12px"><input type="checkbox" id="pSkip" ${p.skipper ? 'checked' : ''}> Skipper</label>
-    <div class="row" style="margin-top:8px">
-      <button class="btn" id="pSave">Speichern</button>
-      <button class="btn danger" id="pDel">Aus der Crew entfernen</button>
-    </div>`);
-  sh.querySelector('#pSave').onclick = () => { p.name = sh.querySelector('#pName').value.trim() || p.name; p.skipper = sh.querySelector('#pSkip').checked; save(); closeSheet(); render(); };
-  sh.querySelector('#pDel').onclick = () => {
-    if (!confirm(`${p.name} aus der Crew entfernen?`)) return;
-    shop(t).items.forEach(i => { if (i.person === pid) i.person = null; });
-    t.people = c.filter(x => x.id !== pid); save(); closeSheet(); render();
-  };
+  openForm(() => {
+    let open = false;
+    const fields = CREW_FIELDS.map(([k, label, type, opts]) => {
+      if (k === 'h') { const s = (open ? '</div>' : '') + `<div class="card"><h2>${label}</h2>${label === 'Person' ? `<label>Rufname (in der App)</label><input id="f_name" value="${esc(p.name)}">` : ''}`; open = true; return s; }
+      const v = k === 'role' ? roleOf(p) : (p[k] || '');
+      if (type === 'select') return `<label>${label}</label><select id="f_${k}">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${o}</option>`).join('')}</select>`;
+      if (type === 'area') return `<label>${label}</label><textarea id="f_${k}" style="min-height:60px">${esc(v)}</textarea>`;
+      return `<label>${label}</label><input id="f_${k}" type="${type || 'text'}" value="${esc(v)}">`;
+    }).join('') + '</div>';
+    app.innerHTML = `<h2 style="margin:4px 4px 10px">✎ ${esc(p.name)}</h2>${fields}
+      <div class="row" style="margin-bottom:20px">
+        <button class="btn" id="pSave">Speichern</button>
+        <button class="btn danger" id="pDel">Aus der Crew entfernen</button>
+      </div>`;
+    $('#pSave').onclick = () => {
+      p.name = $('#f_name').value.trim() || p.name;
+      CREW_FIELDS.forEach(([k]) => { if (k !== 'h') p[k] = $('#f_' + k).value.trim(); });
+      p.skipper = p.role === 'Skipper';
+      save(); render();
+    };
+    $('#pDel').onclick = () => {
+      if (!confirm(`${p.name} mit allen Daten aus der Crew entfernen?`)) return;
+      shop(t).items.forEach(i => { if (i.person === pid) i.person = null; });
+      t.people = c.filter(x => x.id !== pid); save(); render();
+    };
+  });
+}
+
+// ---------------- Drucken ----------------
+function printDoc(title, body, landscape) {
+  let area = document.getElementById('printArea');
+  if (!area) { area = document.createElement('div'); area.id = 'printArea'; document.body.appendChild(area); }
+  let st = document.getElementById('printPage');
+  if (!st) { st = document.createElement('style'); st.id = 'printPage'; document.head.appendChild(st); }
+  st.textContent = `@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }`;
+  const t = trip(), sk = crew(t).find(p => roleOf(p) === 'Skipper');
+  const info = [t.boat && 'Schiff: ' + t.boat, t.start && 'Törn: ' + fmtDay(t.start) + (t.end && t.end !== t.start ? ' – ' + fmtDay(t.end) : ''),
+                sk && 'Skipper: ' + (sk.fullName || sk.name)].filter(Boolean);
+  area.innerHTML = `<h1>${esc(title)}</h1><div class="p-sub"><b>${esc(t.title)}</b> · ${info.map(esc).join(' · ')}</div>${body}
+    <div class="p-foot">Erstellt mit dem Segel-Logbuch · ${new Date().toLocaleString('de-DE')}</div>`;
+  setTimeout(() => window.print(), 50);
+}
+function printCrew(t) {
+  const c = crew(t);
+  if (!c.length) return toast('Noch keine Crew eingetragen');
+  const row = (p, i) => `<tr><td>${i + 1}</td><td><b>${esc(p.fullName || p.name)}</b><br>${esc(roleOf(p))}</td>
+    <td>${p.birthDate ? fmtDay(p.birthDate).replace(/^\w+\.,\s*/, '') : ''}<br>${esc(p.birthPlace || '')}</td><td>${esc(p.nationality || '')}</td>
+    <td>${esc(p.docType || '')}<br><b>${esc(p.docNo || '')}</b>${p.docExpiry ? '<br>bis ' + fmtDay(p.docExpiry).replace(/^\w+\.,\s*/, '') : ''}</td>
+    <td>${esc(p.address || '').replace(/\n/g, '<br>')}</td><td>${esc(p.phone || '')}<br>${esc(p.email || '')}</td>
+    <td>${esc(p.emName || '')}<br><b>${esc(p.emPhone || '')}</b></td><td>${esc(p.license || '')}${p.swim ? '<br>Schwimmer: ' + esc(p.swim) : ''}</td></tr>`;
+  const med = c.filter(p => p.medical);
+  printDoc('Crewliste', `<table class="p-tab"><thead><tr><th>Nr.</th><th>Name / Funktion</th><th>Geboren</th><th>Nationalität</th><th>Ausweis</th>
+    <th>Adresse</th><th>Telefon / E-Mail</th><th>Notfallkontakt</th><th>Segelschein</th></tr></thead><tbody>${c.map(row).join('')}</tbody></table>
+    ${med.length ? `<h2>Gesundheit (vertraulich)</h2><table class="p-tab"><tbody>${med.map(p => `<tr><td style="width:25%"><b>${esc(p.name)}</b></td><td>${esc(p.medical).replace(/\n/g, '<br>')}</td></tr>`).join('')}</tbody></table>` : ''}
+    <p style="margin-top:14mm">Ort, Datum: ________________________ &nbsp;&nbsp; Unterschrift Skipper: ________________________</p>`, true);
 }
 
 // ---------------- Vorbereitung: Wachplan ----------------
@@ -1015,6 +1120,7 @@ function viewWatch() {
         <b>${c.people.map(p => esc(p.name)).join(' + ')}</b>
         ${nx && nx.from === c.to ? `<div class="small">Danach: ${nx.people.map(p => esc(p.name)).join(' + ')}</div>` : ''}</div>`;
     }
+    if (P.length && plan.length) html += alarmCard(t);
     html += `<div class="muted" style="margin:0 4px 8px">${esc((WATCH_SYSTEMS[w.sys] || {}).name || '')} · ${w.onDeck} an Deck</div>`;
     if (warn) html += `<div class="warn">⚠️ ${warn}</div>`;
     if (!plan.length) html += `<div class="empty">Noch kein Plan. Unter „⚙️ Einrichten“ Crew, System und Zeiten festlegen.</div>`;
@@ -1039,10 +1145,13 @@ function viewWatch() {
       html += `<div class="card" style="margin-top:12px"><h2>Wer wacht wie viel?</h2>
         ${[...st.values()].map(x => `<div class="stat-row">${pchip(x.p)}<span>${hrs(x.h * 3600000)} gesamt · ${hrs(x.n * 3600000)} nachts</span></div>`).join('')}
         ${w.onDeck === 2 && cfg.mode === 'rotate' ? '<p class="muted" style="margin-bottom:0">↻ = kommt neu an Deck</p>' : ''}</div>
-        <button class="btn full" id="sendWatch">📤 Wachplan senden</button>`;
+        <div class="row"><button class="btn" id="sendWatch" style="flex:1">📤 Wachplan senden</button>
+          <button class="btn sec" id="printWatch" style="flex:1">🖨️ Drucken</button></div>`;
     }
     $('#view').innerHTML = html;
     app.querySelectorAll('[data-wv]').forEach(b => b.onclick = () => { ui.watchView = b.dataset.wv; render(); });
+    if ($('#alOn')) bindAlarmCard(t);
+    if ($('#printWatch')) $('#printWatch').onclick = () => printWatch(t);
     app.querySelectorAll('.tl-blk').forEach(b => b.onclick = () => toast(b.dataset.info, 3500));
     if ($('#sendWatch')) $('#sendWatch').onclick = () => {
       let txt = `⏱ Wachplan ${t.title}\n${(WATCH_SYSTEMS[w.sys] || {}).name} · ${w.onDeck} an Deck\n`;
@@ -1198,10 +1307,12 @@ function viewDuties() {
       html += `<div class="card" style="margin-top:12px"><h2>Wer macht wie viel?</h2>
         ${P.map(p => `<div class="stat-row">${pchip(p)}<span>${cnt.get(p.id)} Ämtli</span></div>`).join('')}
         <p class="muted" style="margin-bottom:0">Alles wechselt jeden Tag. Die Tagesrollen gehen zuerst an verschiedene Personen, und wer kocht, hat nie gleichzeitig Abwasch. Tipp auf eine Zeile zum Tauschen.</p></div>
-        <button class="btn full" id="sendDuty">📤 Ämtliplan senden</button>`;
+        <div class="row"><button class="btn" id="sendDuty" style="flex:1">📤 Ämtliplan senden</button>
+          <button class="btn sec" id="printDuty" style="flex:1">🖨️ Drucken</button></div>`;
     }
     $('#view').innerHTML = html;
     app.querySelectorAll('.duty').forEach(r => r.onclick = () => dutySheet(r.dataset.day, r.dataset.du));
+    if ($('#printDuty')) $('#printDuty').onclick = () => printDuties(t);
     if ($('#sendDuty')) $('#sendDuty').onclick = () => {
       let txt = `🧽 Ämtliplan ${t.title}\n`;
       days.forEach((d, di) => { txt += `\n${fmtDay(d)}\n` + act.map((du, j) => `${du.em} ${du.name}: ${dutyWho(t, d, di, j, du.id).name}`).join('\n') + '\n'; });
@@ -1257,6 +1368,219 @@ function dutySheet(date, dutyId) {
   sh.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { ds.over[key] = b.dataset.p; save(); closeSheet(); render(); });
   if (sh.querySelector('#auto')) sh.querySelector('#auto').onclick = () => { delete ds.over[key]; save(); closeSheet(); render(); };
   sh.querySelector('#shX').onclick = closeSheet;
+}
+
+// ---------------- Vorbereitung: Packliste ----------------
+const PACK_STD = [
+  ['📄 Dokumente & Geld', ['Reisepass / Personalausweis', 'Segelschein (SKS/SBF)', 'Funkzeugnis (SRC)', 'Krankenversicherungskarte', 'Bargeld & Karten', 'Charterunterlagen']],
+  ['🧥 Segelbekleidung', ['Ölzeug Jacke', 'Ölzeug Hose', 'Segelstiefel', 'Bootsschuhe (helle Sohle)', 'Segelhandschuhe', 'Mütze & Schal', 'Sonnenhut / Cap', 'Sonnenbrille mit Band', 'Rettungsweste mit Lifebelt (falls eigene)']],
+  ['👕 Kleidung', ['Fleecepullover', 'Funktionsunterwäsche', 'T-Shirts', 'Lange Hose', 'Kurze Hose', 'Socken (viele)', 'Unterwäsche', 'Badesachen', 'Kleidung für den Landgang']],
+  ['🛏️ Schlafen', ['Schlafsack oder Bettwäsche', 'Kissenbezug', 'Duschtuch', 'Strandtuch']],
+  ['🧴 Hygiene & Medizin', ['Kulturbeutel', 'Sonnencreme (hoher LSF)', 'Lippenpflege', 'Mittel gegen Seekrankheit', 'Persönliche Medikamente', 'Pflaster & Blasenpflaster']],
+  ['🔦 Technik', ['Handy & Ladekabel', 'Powerbank', 'Stirnlampe mit Rotlicht', 'Taschenmesser', 'Wasserdichter Beutel / Handyhülle', '12V-USB-Adapter']],
+  ['🎒 Sonstiges', ['Weiche Reisetasche (kein Koffer!)', 'Ohrstöpsel', 'Wäscheklammern', 'Buch / Spiele']]
+];
+function packState(t) { if (!t.pack) t.pack = { items: [] }; return t.pack; }
+function viewPack() {
+  const t = trip(), pk = packState(t);
+  const cats = [...new Set([...PACK_STD.map(c => c[0]), ...pk.items.map(i => i.cat)])].filter(c => pk.items.some(i => i.cat === c));
+  const done = pk.items.filter(i => i.done).length;
+  $('#view').innerHTML = !pk.items.length ? `
+    <div class="card" style="text-align:center">
+      <h2>🎒 Packliste</h2><p class="muted">Noch leer. Starte mit der bewährten Liste für einen Segeltörn und passe sie an.</p>
+      <button class="btn" id="packStd">Standard-Packliste laden</button>
+      <p class="muted">oder unten selbst Sachen eintragen</p>
+    </div>${packAdd()}` : `
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <span class="muted">${done} von ${pk.items.length} gepackt</span>
+      <div class="row"><button class="btn sec" id="packPrint">🖨️ Drucken</button><button class="btn sec" id="packSend">📤 Senden</button></div>
+    </div>
+    ${cats.map(c => `<div class="daygrp">${esc(c)}</div><div class="card" style="padding:4px 10px">
+      ${pk.items.filter(i => i.cat === c).map(i => `
+        <div class="duty pk ${i.done ? 'done' : ''}" data-pk="${i.id}">
+          <span class="box">${i.done ? '✓' : ''}</span><span class="nm">${esc(i.name)}</span>
+          <button class="eye" data-pdel="${i.id}" title="Entfernen" style="padding:4px 10px">✕</button>
+        </div>`).join('')}</div>`).join('')}
+    ${packAdd()}
+    <div class="row" style="margin-top:10px">
+      ${done ? '<button class="btn sec" id="packReset">Alle wieder auf „nicht gepackt“</button>' : ''}
+      <button class="btn danger" id="packClear">Liste leeren</button>
+    </div>`;
+  if ($('#packStd')) $('#packStd').onclick = () => { PACK_STD.forEach(([c, list]) => list.forEach(n => pk.items.push({ id: uid(), cat: c, name: n, done: false }))); save(); render(); };
+  app.querySelectorAll('[data-pk]').forEach(r => r.onclick = ev => { if (ev.target.closest('[data-pdel]')) return; const i = pk.items.find(x => x.id === r.dataset.pk); i.done = !i.done; save(); render(); });
+  app.querySelectorAll('[data-pdel]').forEach(b => b.onclick = () => { pk.items = pk.items.filter(x => x.id !== b.dataset.pdel); save(); render(); });
+  const add = () => { const n = $('#pkName').value.trim(); if (!n) return; pk.items.push({ id: uid(), cat: $('#pkCat').value, name: n, done: false }); save(); render(); };
+  $('#pkAdd').onclick = add;
+  $('#pkName').onkeydown = ev => { if (ev.key === 'Enter') add(); };
+  if ($('#packReset')) $('#packReset').onclick = () => { pk.items.forEach(i => i.done = false); save(); render(); };
+  if ($('#packClear')) $('#packClear').onclick = () => { if (confirm('Ganze Packliste leeren?')) { pk.items = []; save(); render(); } };
+  if ($('#packPrint')) $('#packPrint').onclick = () => printPack(t);
+  if ($('#packSend')) $('#packSend').onclick = () => {
+    let txt = `🎒 Packliste ${t.title}\n`;
+    cats.forEach(c => { txt += `\n${c}\n` + pk.items.filter(i => i.cat === c).map(i => '▢ ' + i.name).join('\n') + '\n'; });
+    shareText(txt);
+  };
+}
+function packAdd() {
+  return `<div class="card"><label style="margin-top:0">Etwas hinzufügen</label>
+    <div class="row"><input id="pkName" placeholder="z. B. Fernglas" style="flex:2;min-width:150px">
+      <select id="pkCat" style="flex:1;min-width:140px">${PACK_STD.map(c => `<option>${c[0]}</option>`).join('')}</select>
+      <button class="btn" id="pkAdd">+</button></div></div>`;
+}
+function printPack(t) {
+  const pk = packState(t);
+  const cats = [...new Set(pk.items.map(i => i.cat))];
+  printDoc('Packliste', `<div class="p-cols">${cats.map(c => `<div class="p-blk"><h2>${esc(c)}</h2>
+    ${pk.items.filter(i => i.cat === c).map(i => `<div class="p-check"><span class="p-box">${i.done ? '✓' : ''}</span>${esc(i.name)}</div>`).join('')}</div>`).join('')}</div>`);
+}
+function printWatch(t) {
+  const w = watchState(t), plan = watchPlan(t), P = watchers(t);
+  const groups = {};
+  plan.forEach(s => { const k = new Date(s.from).toDateString(); (groups[k] = groups[k] || []).push(s); });
+  printDoc('Wachplan', `<p>${esc((WATCH_SYSTEMS[w.sys] || {}).name || '')} · ${w.onDeck} an Deck</p>
+    ${timelineHtml(plan, P)}
+    <h2 class="p-break">Wachen im Detail</h2>
+    ${Object.values(groups).map(list => `<table class="p-tab"><thead><tr><th colspan="3">${fmtDay(list[0].from)}</th></tr></thead><tbody>
+      ${list.map(s => `<tr><td style="width:28%"><b>${fmtTime(s.from)} – ${fmtTime(s.to)}</b></td><td style="width:12%">${hrs(s.to - s.from)}</td>
+        <td>${s.people.map(p => `<span class="pchip" style="--c:${p.color}">${esc(p.name)}</span>`).join(' ')}</td></tr>`).join('')}</tbody></table>`).join('')}`);
+}
+function printDuties(t) {
+  const act = activeDuties(t), days = tripDays(t);
+  printDoc('Ämtliplan', `<table class="p-tab"><thead><tr><th>Ämtli</th>${days.map(d => `<th>${fmtDay(d).replace(/\d{4}$/, '')}</th>`).join('')}</tr></thead><tbody>
+    ${act.map((du, j) => `<tr><td><b>${du.em} ${esc(du.name)}</b></td>${days.map((d, di) => { const p = dutyWho(t, d, di, j, du.id); return `<td>${p ? esc(p.name) : ''}</td>`; }).join('')}</tr>`).join('')}
+    </tbody></table>`, true);
+}
+
+// ---------------- Wecker (Wachwechsel) ----------------
+const AL_KEY = KEY + '-alarm';
+let alarm = Object.assign({ on: false, min: 10, who: 'all', wake: true }, JSON.parse(localStorage.getItem(AL_KEY) || '{}'));
+let fired = new Set(JSON.parse(localStorage.getItem(AL_KEY + '-fired') || '[]'));
+let audioCtx = null, ringTimer = null, wakeLock = null;
+const saveAlarm = () => localStorage.setItem(AL_KEY, JSON.stringify(alarm));
+// Wer kommt wann neu an Deck?
+function watchChanges(t) {
+  const plan = watchPlan(t);
+  return plan.map((s, i) => {
+    const prev = plan[i - 1], cont = prev && prev.to === s.from;
+    return { at: s.from, slot: s, people: s.people.filter(p => !(cont && prev.people.includes(p))) };
+  }).filter(e => e.people.length);
+}
+function nextAlarmFor(t) {
+  const now = Date.now();
+  return watchChanges(t).map(e => ({ ...e, who: alarm.who === 'all' ? e.people : e.people.filter(p => p.id === alarm.who) }))
+    .find(e => e.who.length && e.at - alarm.min * 60000 > now);
+}
+function beep() {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime;
+  [0, .35, .7].forEach(d => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = 880; o.type = 'square'; g.gain.value = .25;
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0 + d); o.stop(t0 + d + .2);
+  });
+}
+function ensureAudio() {
+  try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) {}
+}
+function stopRing() {
+  clearInterval(ringTimer); ringTimer = null;
+  if (navigator.vibrate) navigator.vibrate(0);
+  document.querySelectorAll('.alarm-ov').forEach(e => e.remove());
+}
+function ringAlarm(who, at, test) {
+  stopRing();
+  const names = who.map(p => p.name).join(' + ');
+  const txt = test ? 'Test: So klingt der Wecker.' : `${names} ${who.length > 1 ? 'kommen' : 'kommt'} um ${fmtTime(at)} an Deck.`;
+  const ov = document.createElement('div'); ov.className = 'alarm-ov';
+  ov.innerHTML = `<div class="alarm-box"><div style="font-size:60px">⏰</div><h1>Wachwechsel</h1><p>${esc(txt)}</p>
+    <button class="btn" id="alarmOk" style="font-size:22px;padding:18px 30px">✅ Ich bin wach</button></div>`;
+  document.body.appendChild(ov);
+  ov.querySelector('#alarmOk').onclick = stopRing;
+  ensureAudio(); beep();
+  if (navigator.vibrate) navigator.vibrate([600, 300, 600, 300, 600]);
+  let n = 0;
+  ringTimer = setInterval(() => { beep(); if (navigator.vibrate && n % 2 === 0) navigator.vibrate([600, 300, 600]); if (++n > 100) stopRing(); }, 1500);
+  if ('Notification' in window && Notification.permission === 'granted' && navigator.serviceWorker) {
+    navigator.serviceWorker.ready.then(r => r.showNotification('⏰ Wachwechsel', { body: txt, tag: 'wache', requireInteraction: true, vibrate: [600, 300, 600], icon: 'icon-192.png' })).catch(() => {});
+  }
+}
+function checkAlarm() {
+  if (!alarm.on || ringTimer) return;
+  const now = Date.now();
+  db.trips.forEach(t => {
+    if (!t.watch) return;
+    for (const e of watchChanges(t)) {
+      const who = alarm.who === 'all' ? e.people : e.people.filter(p => p.id === alarm.who);
+      if (!who.length) continue;
+      const key = t.id + '|' + e.at + '|' + who.map(p => p.id).join(',');
+      if (now >= e.at - alarm.min * 60000 && now < e.at + 10 * 60000 && !fired.has(key)) {
+        fired.add(key); localStorage.setItem(AL_KEY + '-fired', JSON.stringify([...fired].slice(-200)));
+        ringAlarm(who, e.at); return;
+      }
+    }
+  });
+}
+async function keepAwake() {
+  try {
+    if (alarm.on && alarm.wake && 'wakeLock' in navigator && document.visibilityState === 'visible' && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } else if ((!alarm.on || !alarm.wake) && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) {}
+}
+document.addEventListener('visibilitychange', () => { keepAwake(); checkAlarm(); });
+// Browser erlauben Ton erst nach einem Tipp: jeder Tipp in der App schaltet den Weckerton frei
+document.addEventListener('pointerdown', () => { if (alarm.on) { ensureAudio(); keepAwake(); } }, { passive: true });
+setInterval(checkAlarm, 15000);
+function alarmCard(t) {
+  const P = watchers(t), nx = alarm.on ? nextAlarmFor(t) : null;
+  return `<div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">⏰ Wecker</h2>
+      <button class="tog ${alarm.on ? 'on' : ''}" id="alOn" style="font-size:16px;padding:10px 16px">${alarm.on ? 'An' : 'Aus'}</button></div>
+    ${alarm.on ? `
+      <label>Wie lange vor dem Wachwechsel?</label>
+      <div class="chips">${[5, 10, 15, 20, 30].map(m => `<button class="chip ${alarm.min === m ? 'on' : ''}" data-almin="${m}">${m} min</button>`).join('')}</div>
+      <label style="margin-top:0">Für wen klingelt dieses Gerät?</label>
+      <div class="chips" style="flex-wrap:wrap"><button class="chip ${alarm.who === 'all' ? 'on' : ''}" data-alwho="all">Alle Wachwechsel</button>
+        ${P.map(p => `<button class="chip ${alarm.who === p.id ? 'on' : ''}" data-alwho="${p.id}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</button>`).join('')}</div>
+      <label class="check"><input type="checkbox" id="alWake" ${alarm.wake ? 'checked' : ''}> Bildschirm anlassen (damit der Wecker sicher klingelt)</label>
+      <p class="muted" style="margin:4px 0 10px">${nx ? `Nächster Alarm: <b>${fmtDay(nx.at - alarm.min * 60000)} ${fmtTime(nx.at - alarm.min * 60000)}</b> für ${nx.who.map(p => esc(p.name)).join(' + ')}` : 'Kein Wachwechsel mehr geplant.'}</p>
+      <div class="row"><button class="btn sec" id="alTest">🔔 Testen</button><button class="btn sec" id="alCal">📅 In den Kalender</button></div>
+      <p class="muted" style="margin-bottom:0">Der Wecker klingelt, solange die App offen ist (zum Beispiel das Tablet am Kartentisch). Nach dem Öffnen der App einmal irgendwo tippen, damit der Ton freigeschaltet ist. Fürs Handy in der Koje: „In den Kalender“ – dann erinnert der Kalender des Handys auch bei geschlossener App.</p>`
+    : '<p class="muted" style="margin-bottom:0">Weckt die nächste Wache vor dem Wechsel mit Ton, Vibration und Anzeige.</p>'}
+  </div>`;
+}
+function bindAlarmCard(t) {
+  const upd = () => { saveAlarm(); keepAwake(); render(); };
+  $('#alOn').onclick = async () => {
+    alarm.on = !alarm.on; ensureAudio();
+    if (alarm.on && 'Notification' in window && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch (e) {} }
+    upd();
+  };
+  app.querySelectorAll('[data-almin]').forEach(b => b.onclick = () => { alarm.min = +b.dataset.almin; upd(); });
+  app.querySelectorAll('[data-alwho]').forEach(b => b.onclick = () => { alarm.who = b.dataset.alwho; upd(); });
+  if ($('#alWake')) $('#alWake').onchange = ev => { alarm.wake = ev.target.checked; upd(); };
+  if ($('#alTest')) $('#alTest').onclick = () => { ensureAudio(); ringAlarm([], Date.now(), true); };
+  if ($('#alCal')) $('#alCal').onclick = () => exportIcs(t);
+}
+// Kalenderdatei (.ics) mit Erinnerung für jede Wache
+function exportIcs(t) {
+  const plan = watchPlan(t), P = alarm.who === 'all' ? watchers(t) : watchers(t).filter(p => p.id === alarm.who);
+  const u = ms => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const ev = [];
+  P.forEach(p => {
+    const merged = [];
+    plan.filter(s => s.people.includes(p)).forEach(s => { const l = merged.at(-1); if (l && l.to === s.from) l.to = s.to; else merged.push({ from: s.from, to: s.to }); });
+    merged.forEach(m => ev.push(['BEGIN:VEVENT', `UID:${t.id}-${p.id}-${m.from}@segel-logbuch`, `DTSTAMP:${u(Date.now())}`, `DTSTART:${u(m.from)}`, `DTEND:${u(m.to)}`,
+      `SUMMARY:⏱ Wache ${p.name}`, `DESCRIPTION:${t.title}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:Wache ${p.name} in ${alarm.min} min`,
+      `TRIGGER:-PT${alarm.min}M`, 'END:VALARM', 'END:VEVENT'].join('\r\n')));
+  });
+  if (!ev.length) return toast('Keine Wachen zum Exportieren');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Segel-Logbuch//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...ev, 'END:VCALENDAR'].join('\r\n');
+  const name = 'wachen' + (P.length === 1 ? '-' + P[0].name.replace(/[^\wäöüÄÖÜ]+/g, '') : '') + '.ics';
+  const file = new File([ics], name, { type: 'text/calendar' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'Wachplan' }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+  toast('Kalenderdatei gespeichert – zum Importieren antippen');
 }
 
 // ---------------- Abhak-Ansicht für Empfänger (Link aus WhatsApp) ----------------
@@ -1413,7 +1737,7 @@ $('#nightBtn').onclick = () => {
   document.body.classList.toggle('night');
   localStorage.setItem(KEY + '-night', document.body.classList.contains('night') ? '1' : '0');
 };
-if (!receiverMode()) render();
+if (!receiverMode()) { render(); keepAwake(); checkAlarm(); }
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 // Dauerhaften Speicher anfragen, damit Android die Daten nicht aufräumt
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
