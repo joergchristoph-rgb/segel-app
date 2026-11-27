@@ -164,6 +164,24 @@
   .tile.off { opacity: .45; }
   .stat-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }
   .stat-row:first-child { border-top: 0; }
+  .grp-h { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; padding: 10px 6px 4px; }
+  .duty.role .nm { font-weight: 600; }
+  /* Zeitlinie Wachplan */
+  .tl { padding: 10px 10px 4px; }
+  .tl-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .tl-name { width: 76px; flex: none; font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tl-track { position: relative; flex: 1; height: 32px; background: var(--bg); border-radius: 6px; overflow: hidden; }
+  .tl-night { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--muted) 18%, transparent); }
+  .tl-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
+  .tl-blk { position: absolute; top: 3px; bottom: 3px; background: var(--c); border-radius: 5px; color: #fff; font-size: 11px; font-weight: 700;
+            display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; cursor: pointer;
+            box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+  .tl-blk.cur { box-shadow: 0 0 0 2px var(--text); }
+  .tl-now { position: absolute; top: 0; bottom: 0; width: 2px; background: #e03131; z-index: 2; }
+  .tl-axis { position: relative; flex: 1; height: 16px; font-size: 11px; color: var(--muted); }
+  .tl-axis span { position: absolute; transform: translateX(-50%); }
+  .tl-axis span:first-child { transform: none; }
+  .tl-axis span:last-child { transform: translateX(-100%); }
 </style>
 </head>
 <body>
@@ -182,7 +200,7 @@
 <input type="file" id="backupInput" accept=".json,application/json" style="display:none">
 
 <script>
-const APP_VERSION = '1.2 · 27.11.2026';
+const APP_VERSION = '1.3 · 27.11.2026';
 const KEY = 'segel-logbuch-v2', OLD_KEY = 'segel-logbuch-v1';
 const COLORS = ['#e8590c', '#1971c2', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#c2255c', '#5c940d', '#495057'];
 const EVENTS = ['', 'Ablegen', 'Anlegen', 'Segel gesetzt', 'Segel geborgen', 'Reffen', 'Wende/Halse', 'Motor an', 'Motor aus',
@@ -945,6 +963,44 @@ function watchWarn(t) {
 const hrs = ms => { const h = ms / 3600000; return (Math.round(h * 10) / 10).toString().replace('.', ',') + ' h'; };
 function nightHours(a, b) { let n = 0; for (let x = a; x < b; x += 900000) { const h = new Date(x).getHours(); if (h >= 22 || h < 6) n += .25; } return n; }
 
+// Zeitlinie: pro Tag eine Zeile je Person, 0–24 Uhr, Balken = an Deck
+function timelineHtml(plan, P) {
+  const days = [], seen = new Set(), H = 3600000;
+  plan.forEach(s => {
+    const d = new Date(s.from); d.setHours(0, 0, 0, 0);
+    for (; d.getTime() < s.to; d.setDate(d.getDate() + 1)) if (!seen.has(d.getTime())) { seen.add(d.getTime()); days.push(d.getTime()); }
+  });
+  days.sort((a, b) => a - b);
+  const now = Date.now();
+  const axis = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(h => `<span style="left:${(h / 24 * 100).toFixed(2)}%">${String(h).padStart(2, '0')}</span>`).join('');
+  const grid = [3, 6, 9, 12, 15, 18, 21].map(h => `<div class="tl-grid" style="left:${(h / 24 * 100).toFixed(2)}%"></div>`).join('');
+  return days.map(ds => {
+    const e = new Date(ds); e.setDate(e.getDate() + 1);
+    const de = e.getTime(), span = de - ds, pct = x => ((x - ds) / span * 100).toFixed(3);
+    const back = `<div class="tl-night" style="left:0;width:${pct(ds + 6 * H)}%"></div><div class="tl-night" style="left:${pct(ds + 22 * H)}%;right:0"></div>${grid}`;
+    const nowL = now >= ds && now < de ? `<div class="tl-now" style="left:${pct(now)}%"></div>` : '';
+    const rows = P.map(p => {
+      // Aufeinanderfolgende Wachen derselben Person zu einem Balken zusammenfassen
+      const merged = [];
+      plan.filter(s => s.people.includes(p)).forEach(s => {
+        const last = merged.at(-1), others = s.people.filter(x => x !== p).map(x => x.name);
+        if (last && last.to === s.from) { last.to = s.to; others.forEach(o => last.others.add(o)); }
+        else merged.push({ from: s.from, to: s.to, others: new Set(others) });
+      });
+      const blocks = merged.filter(s => s.to > ds && s.from < de).map(s => {
+        const a = Math.max(s.from, ds), b = Math.min(s.to, de), w = (b - a) / span * 100;
+        const others = [...s.others].join(', ');
+        const lbl = w >= 16 ? `${fmtTime(s.from)}–${fmtTime(s.to)}` : w >= 6 ? `${fmtTime(s.from).slice(0, 2)}–${fmtTime(s.to).slice(0, 2)}` : '';
+        return `<div class="tl-blk ${now >= s.from && now < s.to ? 'cur' : ''}" style="left:${pct(a)}%;width:${w.toFixed(3)}%;--c:${p.color}"
+          data-info="${esc(p.name)}: ${fmtTime(s.from)}–${fmtTime(s.to)} (${hrs(s.to - s.from)})${others ? ' · mit ' + esc(others) : ''}">${lbl}</div>`;
+      }).join('');
+      return `<div class="tl-row"><div class="tl-name" style="color:${p.color}">${esc(p.name)}</div><div class="tl-track">${back}${blocks}${nowL}</div></div>`;
+    }).join('');
+    return `<div class="daygrp">${fmtDay(ds)}</div>
+      <div class="card tl"><div class="tl-row"><div class="tl-name"></div><div class="tl-axis">${axis}</div></div>${rows}</div>`;
+  }).join('');
+}
+
 function viewWatch() {
   const t = trip(), w = watchState(t), cfg = watchCfg(t), P = watchers(t);
   const sub = ui.watchSub || 'plan';
@@ -964,7 +1020,11 @@ function viewWatch() {
     if (!plan.length) html += `<div class="empty">Noch kein Plan. Unter „⚙️ Einrichten“ Crew, System und Zeiten festlegen.</div>`;
     const groups = {};
     plan.forEach(s => { const k = new Date(s.from).toDateString(); (groups[k] = groups[k] || []).push(s); });
-    html += Object.values(groups).map(list => `
+    const view = ui.watchView || 'tl';
+    if (plan.length) html += `<div class="chips" style="margin-bottom:4px">
+      <button class="chip ${view === 'tl' ? 'on' : ''}" data-wv="tl">📊 Zeitlinie</button>
+      <button class="chip ${view === 'list' ? 'on' : ''}" data-wv="list">📋 Liste</button></div>`;
+    html += view === 'tl' ? timelineHtml(plan, P) + (plan.length ? '<p class="muted" style="margin:0 4px 8px">Grau hinterlegt = Nacht (22–6 Uhr) · rote Linie = jetzt · Balken antippen für Details</p>' : '') : Object.values(groups).map(list => `
       <div class="daygrp">${fmtDay(list[0].from)}</div>
       <div class="card" style="padding:4px 8px">${list.map(s => `
         <div class="slot ${now >= s.from && now < s.to ? 'now' : ''}">
@@ -982,6 +1042,8 @@ function viewWatch() {
         <button class="btn full" id="sendWatch">📤 Wachplan senden</button>`;
     }
     $('#view').innerHTML = html;
+    app.querySelectorAll('[data-wv]').forEach(b => b.onclick = () => { ui.watchView = b.dataset.wv; render(); });
+    app.querySelectorAll('.tl-blk').forEach(b => b.onclick = () => toast(b.dataset.info, 3500));
     if ($('#sendWatch')) $('#sendWatch').onclick = () => {
       let txt = `⏱ Wachplan ${t.title}\n${(WATCH_SYSTEMS[w.sys] || {}).name} · ${w.onDeck} an Deck\n`;
       Object.values(groups).forEach(list => {
@@ -1080,17 +1142,26 @@ function viewWatch() {
 }
 
 // ---------------- Vorbereitung: Ämtli ----------------
+// Reihenfolge = Verteilung: zuerst die Tagesrollen, damit sie an verschiedene Personen gehen.
 const DUTIES = [
-  ['kochen', '🍳', 'Kochen (Smut)'], ['abwasch', '🍽️', 'Abwasch'], ['backschaft', '🧺', 'Backschaft: Tisch decken, abräumen'],
-  ['putzen', '🧽', 'Salon & Pantry putzen'], ['wc', '🚽', 'Toilette & Waschraum'], ['muell', '🗑️', 'Müll'],
-  ['deck', '🧹', 'Deck & Cockpit schrubben'], ['einkauf', '🛒', 'Einkauf & Proviant'], ['navi', '🧭', 'Navigation & Logbuch'],
-  ['wetter', '🌤️', 'Wetterbericht holen'], ['motor', '⚙️', 'Motorcheck (Öl, Kühlwasser, Keilriemen)'], ['tank', '🚰', 'Wasser & Diesel prüfen'],
-  ['leinen', '🪢', 'Leinen & Fender'], ['dinghi', '🛶', 'Dinghi']
+  ['tagesskipper', '🧑‍✈️', 'Tagesskipper (Tagesverantwortung)', 'role', 'Plant den Tag mit dem Skipper, gibt Manöver-Kommandos, achtet auf Crew und Schiff'],
+  ['navi', '🧭', 'Navigator', 'role', 'Route, Seekarte, Gezeiten/Strömung, Brücken und Häfen, Logbuch'],
+  ['ruder', '☸️', 'Rudergänger Hafenmanöver', 'role', 'Steuert beim Ablegen und Anlegen'],
+  ['vorschiff', '⚓', 'Vorschiff: Bugleine & Anker', 'role', 'Leinen vorn, Anker, Abstand nach vorn ansagen'],
+  ['leinen', '🪢', 'Achterleinen & Fender', 'role', 'Fender ausbringen, Leinen achtern, Springs'],
+  ['wetter', '🌤️', 'Wetter', 'role', 'Wetterbericht holen und beim Briefing vortragen'],
+  ['motor', '🔧', 'Bootsmann: Morgencheck', 'role', 'Motor (Öl, Kühlwasser, Keilriemen), Bilge, Rigg'],
+  ['sicherheit', '🦺', 'Sicherheit', 'role', 'Rettungswesten, Lifebelts, Strecktaue, Rettungsmittel prüfen'],
+  ['kochen', '🍳', 'Kochen (Smut)', 'chore'], ['abwasch', '🍽️', 'Abwasch', 'chore'], ['backschaft', '🧺', 'Backschaft: Tisch decken, abräumen', 'chore'],
+  ['putzen', '🧽', 'Salon & Pantry putzen', 'chore'], ['wc', '🚽', 'Toilette & Waschraum', 'chore'], ['muell', '🗑️', 'Müll', 'chore'],
+  ['deck', '🧹', 'Deck & Cockpit schrubben', 'chore'], ['einkauf', '🛒', 'Einkauf & Proviant', 'chore'],
+  ['tank', '🚰', 'Wasser & Diesel prüfen', 'chore'], ['dinghi', '🛶', 'Dinghi', 'chore']
 ];
-const DUTY_STD = ['kochen', 'abwasch', 'backschaft', 'putzen', 'wc', 'muell'];
+const DUTY_STD = ['tagesskipper', 'navi', 'ruder', 'kochen', 'abwasch', 'backschaft', 'putzen', 'wc', 'muell'];
 function dutyState(t) { if (!t.duties) t.duties = { on: [...DUTY_STD], custom: [], over: {} }; return t.duties; }
-const allDuties = t => [...DUTIES.map(([id, em, name]) => ({ id, em, name })), ...dutyState(t).custom];
-const activeDuties = t => allDuties(t).filter(d => dutyState(t).on.includes(d.id));
+const allDuties = t => [...DUTIES.map(([id, em, name, grp, hint]) => ({ id, em, name, grp, hint })), ...dutyState(t).custom.map(c => ({ grp: 'chore', ...c }))];
+const activeDuties = t => { const a = allDuties(t).filter(d => dutyState(t).on.includes(d.id)); return [...a.filter(d => d.grp === 'role'), ...a.filter(d => d.grp !== 'role')]; };
+const GRP = { role: '🧑‍✈️ Tagesrollen', chore: '🧽 Bordämtli' };
 const dutyCrew = t => crew(t).filter(p => !p.noDuty);
 function tripDays(t) {
   const s = t.start || todayIso(), e = t.end && t.end >= s ? t.end : isoAdd(s, 6);
@@ -1112,8 +1183,10 @@ function viewDuties() {
     else {
       const dayCard = (d, di, title) => `
         <div class="daygrp">${title || fmtDay(d)}</div>
-        <div class="card" style="padding:4px 10px">${act.map((du, j) => { const p = dutyWho(t, d, di, j, du.id); const ov = ds.over[d + '|' + du.id]; return `
-          <div class="duty" data-day="${d}" data-di="${di}" data-du="${du.id}">
+        <div class="card" style="padding:4px 10px">${act.map((du, j) => { const p = dutyWho(t, d, di, j, du.id); const ov = ds.over[d + '|' + du.id];
+          const head = (j === 0 || act[j - 1].grp !== du.grp) && act.some(x => x.grp !== du.grp) ? `<div class="grp-h">${GRP[du.grp] || GRP.chore}</div>` : '';
+          return `${head}
+          <div class="duty ${du.grp === 'role' ? 'role' : ''}" data-day="${d}" data-di="${di}" data-du="${du.id}">
             <span style="font-size:22px">${du.em}</span><span class="nm">${esc(du.name)}</span>
             ${p ? pchip(p) : ''}${ov ? '<span class="ov">getauscht</span>' : ''}
           </div>`; }).join('')}</div>`;
@@ -1124,7 +1197,7 @@ function viewDuties() {
       days.forEach((d, di) => act.forEach((du, j) => { const p = dutyWho(t, d, di, j, du.id); cnt.set(p.id, cnt.get(p.id) + 1); }));
       html += `<div class="card" style="margin-top:12px"><h2>Wer macht wie viel?</h2>
         ${P.map(p => `<div class="stat-row">${pchip(p)}<span>${cnt.get(p.id)} Ämtli</span></div>`).join('')}
-        <p class="muted" style="margin-bottom:0">Die Ämtli wechseln jeden Tag. Wer kocht, hat nie gleichzeitig Abwasch. Tipp auf ein Ämtli zum Tauschen.</p></div>
+        <p class="muted" style="margin-bottom:0">Alles wechselt jeden Tag. Die Tagesrollen gehen zuerst an verschiedene Personen, und wer kocht, hat nie gleichzeitig Abwasch. Tipp auf eine Zeile zum Tauschen.</p></div>
         <button class="btn full" id="sendDuty">📤 Ämtliplan senden</button>`;
     }
     $('#view').innerHTML = html;
@@ -1142,10 +1215,15 @@ function viewDuties() {
       <div class="row" style="margin-bottom:12px">
         <button class="btn sec" id="dAll">Alle</button><button class="btn sec" id="dStd">Standard</button><button class="btn sec" id="dNone">Keine</button>
       </div>
-      <div class="tiles">${allDuties(t).map(d => { const on = ds.on.includes(d.id); return `
-        <button class="tile ${on ? 'inlist' : 'off'}" data-tg="${d.id}">${on ? '<span class="tick">✓</span>' : ''}
-          <div class="em">${d.em}</div><div class="nm">${esc(d.name)}</div></button>`; }).join('')}</div>
-      <div class="row"><input id="dName" placeholder="Eigenes Ämtli, z. B. Ankerwache" style="flex:1"><button class="btn" id="dAdd">Hinzufügen</button></div>
+      ${['role', 'chore'].map(g => `
+        <div class="grp-h" style="margin-top:4px">${GRP[g]}</div>
+        ${g === 'role' ? '<p class="muted" style="margin:0 0 8px">Wer ist heute für was verantwortlich? Wird vor dem Ablegen beim Briefing angesagt.</p>' : ''}
+        <div class="tiles">${allDuties(t).filter(d => d.grp === g).map(d => { const on = ds.on.includes(d.id); return `
+          <button class="tile ${on ? 'inlist' : 'off'}" data-tg="${d.id}" title="${esc(d.hint || '')}">${on ? '<span class="tick">✓</span>' : ''}
+            <div class="em">${d.em}</div><div class="nm">${esc(d.name)}</div></button>`; }).join('')}</div>`).join('')}
+      <div class="row"><input id="dName" placeholder="Eigenes, z. B. Ankerwache" style="flex:1">
+        <select id="dGrp" style="width:auto"><option value="chore">als Ämtli</option><option value="role">als Tagesrolle</option></select>
+        <button class="btn" id="dAdd">Hinzufügen</button></div>
       ${ds.custom.length ? `<p class="muted">Eigene Ämtli löschen: ${ds.custom.map(c => `<button class="chip" data-cdel="${c.id}" style="display:inline-flex;margin:4px">${c.em} ${esc(c.name)} ✕</button>`).join('')}</p>` : ''}
     </div>
     <div class="card"><h2>Wer macht mit?</h2>
@@ -1159,7 +1237,7 @@ function viewDuties() {
   $('#dAll').onclick = () => { ds.on = allDuties(t).map(d => d.id); upd(); };
   $('#dStd').onclick = () => { ds.on = [...DUTY_STD]; upd(); };
   $('#dNone').onclick = () => { ds.on = []; upd(); };
-  const addD = () => { const n = $('#dName').value.trim(); if (!n) return; const id = 'c' + uid(); ds.custom.push({ id, em: '📌', name: n }); ds.on.push(id); upd(); };
+  const addD = () => { const n = $('#dName').value.trim(); if (!n) return; const id = 'c' + uid(); const grp = $('#dGrp').value; ds.custom.push({ id, em: grp === 'role' ? '⭐' : '📌', name: n, grp }); ds.on.push(id); upd(); };
   $('#dAdd').onclick = addD;
   $('#dName').onkeydown = ev => { if (ev.key === 'Enter') addD(); };
   app.querySelectorAll('[data-cdel]').forEach(b => b.onclick = () => { const id = b.dataset.cdel; ds.custom = ds.custom.filter(c => c.id !== id); ds.on = ds.on.filter(x => x !== id); upd(); });
@@ -1169,6 +1247,7 @@ function dutySheet(date, dutyId) {
   const t = trip(), ds = dutyState(t), du = allDuties(t).find(d => d.id === dutyId), key = date + '|' + dutyId;
   const sh = openSheet(`
     <h2 style="margin-top:0">${du.em} ${esc(du.name)}</h2>
+    ${du.hint ? `<p class="muted" style="margin:0">${esc(du.hint)}</p>` : ''}
     <p class="muted">${fmtDay(date)} · Wer übernimmt?</p>
     <div class="chips" style="flex-wrap:wrap">${dutyCrew(t).map(p => `<button class="chip ${ds.over[key] === p.id ? 'on' : ''}" data-p="${p.id}"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</button>`).join('')}</div>
     <div class="row" style="margin-top:8px">
